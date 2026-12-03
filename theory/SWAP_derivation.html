@@ -43,11 +43,12 @@
 
     <script src="../_static/jquery.js?v=5d32c60e"></script>
     <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../_static/documentation_options.js?v=de859819"></script>
+    <script src="../_static/documentation_options.js?v=39631455"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script>var _mtm = window._mtm = window._mtm || [];_mtm.push({'mtm.startTime': new Date().getTime(), 'event': 'mtm.Start'});var d = document, g = d.createElement('script'), s = d.getElementsByTagName('script')[0];g.async = true; g.src = 'https://mwa-acf.2.rahtiapp.fi/js/container_jyLY2YKH.js';s.parentNode.insertBefore(g, s);</script>
     <script src="../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
     <script>window.MathJax = {"tex": {"macros": {"ket": ["\\left|#1\\right\\rangle", 1], "bra": ["\\left\\langle#1\\right|", 1], "braket": ["\\left\\langle#1\\middle|#2\\right\\rangle", 2], "Tr": "\\operatorname{Tr}"}}, "options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
@@ -60,7 +61,7 @@
     <link rel="prev" title="Deriving optimal QPD for the CZ gate" href="CZ_derivation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev4+g9fcc505c4" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -403,8 +404,8 @@
 <section id="pauli-expansion">
 <h2>Pauli expansion<a class="headerlink" href="#pauli-expansion" title="Link to this heading">#</a></h2>
 <p>We start by expressing the SWAP gate in Pauli tensor basis:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-8fe223a4-c752-4b4f-aa70-8b694e281db8">
-<span id="eq1"></span><span class="eqno">(1)<a class="headerlink" href="#equation-8fe223a4-c752-4b4f-aa70-8b694e281db8" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-d9445463-2bda-4530-8081-ac11cccda7d9">
+<span id="eq1"></span><span class="eqno">(1)<a class="headerlink" href="#equation-d9445463-2bda-4530-8081-ac11cccda7d9" title="Permalink to this equation">#</a></span>\[\begin{equation}
     SWAP = \sum_{\alpha,\beta=0}^{3}c_{\alpha\beta}\sigma_\alpha\otimes\sigma_\beta
 \end{equation}\]</div>
 <p>where <span class="math notranslate nohighlight">\(c_\alpha\beta = \frac{1}{4}Tr[(\sigma_\alpha \otimes \sigma\beta)SWAP]\)</span></p>
@@ -424,8 +425,8 @@
 \end{split}\]</div>
 <p>Therefore <span class="math notranslate nohighlight">\(c_{\alpha\beta}=\frac{1}{4}2\delta_{\alpha\beta}=\frac{1}{2}\delta_{\alpha\beta}\)</span></p>
 <p>Now expanding out <a class="reference internal" href="#eq1">equation 1</a> gives:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-6e42c4c2-d29e-40f3-a692-dc2256f9faac">
-<span id="eq2"></span><span class="eqno">(2)<a class="headerlink" href="#equation-6e42c4c2-d29e-40f3-a692-dc2256f9faac" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-89d7c5ed-2b8b-4bd2-af32-41d7b63ef24c">
+<span id="eq2"></span><span class="eqno">(2)<a class="headerlink" href="#equation-89d7c5ed-2b8b-4bd2-af32-41d7b63ef24c" title="Permalink to this equation">#</a></span>\[\begin{equation}
     SWAP = \frac{1}{2}(I\otimes I + X\otimes X + Y\otimes Y + Z\otimes Z)
 \end{equation}\]</div>
 <p>Note that SWAP is already diagonal in the Pauli basis.</p>
@@ -433,13 +434,13 @@
 <section id="kak-decomposition">
 <h2>KAK decomposition<a class="headerlink" href="#kak-decomposition" title="Link to this heading">#</a></h2>
 <p>Any two qubit unitary can be written as <a class="reference internal" href="#ref">[2]</a>:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-6599cc7b-dcfd-4185-87f4-d33864debe29">
-<span id="eq3"></span><span class="eqno">(3)<a class="headerlink" href="#equation-6599cc7b-dcfd-4185-87f4-d33864debe29" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-c5ee5056-7df1-4d77-9d5c-69bca60006d7">
+<span id="eq3"></span><span class="eqno">(3)<a class="headerlink" href="#equation-c5ee5056-7df1-4d77-9d5c-69bca60006d7" title="Permalink to this equation">#</a></span>\[\begin{equation}
     U = (K_1 \otimes K_2)\exp[-i(\theta_1X\otimes X + \theta_2Y\otimes Y + \theta_3Z\otimes Z)](K_3 \otimes K4)
 \end{equation}\]</div>
 <p>Where <span class="math notranslate nohighlight">\(K_i\)</span> are local unitaries and <span class="math notranslate nohighlight">\(\theta_i\)</span> are the non-local parameters. For swap gate the local parts are trivial. Since SWAP is already diagonal in the Pauli basis <span class="math notranslate nohighlight">\(K_i=I\)</span>. <a class="reference internal" href="#eq3">Equation 3</a> then simplifies to just <span class="math notranslate nohighlight">\(\exp[-i(\theta_1X\otimes X + \theta_2Y\otimes Y + \theta_3Z\otimes Z)]\)</span>. To evaluate this we note that the Pauli terms commute and they all square to identity and write:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-3c51debc-7151-4d79-9ab5-94dd0e6876e4">
-<span class="eqno">(4)<a class="headerlink" href="#equation-3c51debc-7151-4d79-9ab5-94dd0e6876e4" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-58d59296-5345-4e18-aeb2-a03e5b05a5a9">
+<span class="eqno">(4)<a class="headerlink" href="#equation-58d59296-5345-4e18-aeb2-a03e5b05a5a9" title="Permalink to this equation">#</a></span>\[\begin{equation}
     \begin{aligned}
         &amp; \exp[-i(\theta_1X\otimes X + \theta_2Y\otimes Y + \theta_3Z\otimes Z)] \\
         &amp;= e^{-\theta_1XX}e^{-\theta_2YY}e^{-\theta_3ZZ} \\
@@ -476,8 +477,8 @@ u_0 = \cos(\pi/4)^3 - i \sin(\pi/4)^3 = \frac{1}{\sqrt(2)^3} - \frac{i}{\sqrt(2)
 <section id="superoperator-expansion">
 <h2>Superoperator expansion<a class="headerlink" href="#superoperator-expansion" title="Link to this heading">#</a></h2>
 <p>We can expand a superoperator acting on a two qubit unitary as:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-2d22ac8c-682e-45c3-ba61-d23426aaea86">
-<span id="eq4"></span><span class="eqno">(5)<a class="headerlink" href="#equation-2d22ac8c-682e-45c3-ba61-d23426aaea86" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-639ded2d-be6f-4f0d-988a-eb4f15382a89">
+<span id="eq4"></span><span class="eqno">(5)<a class="headerlink" href="#equation-639ded2d-be6f-4f0d-988a-eb4f15382a89" title="Permalink to this equation">#</a></span>\[\begin{equation}
     \begin{aligned}
         U(\rho) &amp;= U\rho U^\dagger \\
         &amp;=\sum_{\alpha,\alpha'}u_\alpha u_{\alpha'}^*(\sigma_\alpha \otimes \sigma\alpha)\rho(\sigma_\alpha' \otimes \sigma\alpha') \\
@@ -622,8 +623,8 @@ B_{\alpha\alpha'}^\pm\rho = \frac{\sigma_\alpha\pm i\sigma_{\alpha'}}{2}\rho\fra
 <section id="family-4-b-pm-alpha-neq-alpha-neq-0">
 <h3>Family 4: <span class="math notranslate nohighlight">\(B^\pm\)</span>, <span class="math notranslate nohighlight">\(\alpha\neq\alpha'\neq 0\)</span><a class="headerlink" href="#family-4-b-pm-alpha-neq-alpha-neq-0" title="Link to this heading">#</a></h3>
 <p>The operators are <span class="math notranslate nohighlight">\(\frac{\sigma_\alpha \pm i\sigma_{\alpha'}}{2}\)</span>. Using <span class="math notranslate nohighlight">\(\sigma_\alpha\sigma_{\alpha'}=i\epsilon_{\alpha\alpha'\beta}\sigma_\beta\)</span> we can write the operators as:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-ad374f1c-db22-49d8-b353-e359cc403f98">
-<span class="eqno">(6)<a class="headerlink" href="#equation-ad374f1c-db22-49d8-b353-e359cc403f98" title="Permalink to this equation">#</a></span>\[\begin{align}
+<div class="amsmath math notranslate nohighlight" id="equation-61623f81-780c-4eda-8d1f-5baa0ca8ce99">
+<span class="eqno">(6)<a class="headerlink" href="#equation-61623f81-780c-4eda-8d1f-5baa0ca8ce99" title="Permalink to this equation">#</a></span>\[\begin{align}
     \frac{\sigma_\alpha \pm i\sigma_{\alpha'}}{2} &amp;= \frac{\sigma_\alpha(I \pm i \sigma_\alpha\sigma_{\alpha'})}{2} \\
     &amp;= \sigma_\alpha \frac{I \pm \epsilon_{\alpha \alpha' \beta}\sigma_\beta}{2} \\
     &amp; \text{For cyclic ordering } \epsilon=+1 \\
@@ -660,8 +661,8 @@ B_{\alpha\alpha'}^\pm\rho = \frac{\sigma_\alpha\pm i\sigma_{\alpha'}}{2}\rho\fra
 <section id="applying-equation-19-of-1">
 <h2>Applying equation 19 of <a class="reference internal" href="#ref">[1]</a><a class="headerlink" href="#applying-equation-19-of-1" title="Link to this heading">#</a></h2>
 <p>From <a class="reference internal" href="#ref">[1]</a> equation 19 with <span class="math notranslate nohighlight">\(u_\alpha u_{\alpha'}^*\)</span>=1/4 (all real and equal):</p>
-<div class="amsmath math notranslate nohighlight" id="equation-acd31433-e1a6-4609-a6c7-2a95a832fc2a">
-<span class="eqno">(7)<a class="headerlink" href="#equation-acd31433-e1a6-4609-a6c7-2a95a832fc2a" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-572b5c39-87bb-492a-9d6a-89cd97b0f8e9">
+<span class="eqno">(7)<a class="headerlink" href="#equation-572b5c39-87bb-492a-9d6a-89cd97b0f8e9" title="Permalink to this equation">#</a></span>\[\begin{equation}
     U=\sum_\alpha|u_\alpha|^2\sigma_\alpha^{\otimes 2} + \sum_{\alpha&lt;\alpha'}2Re(u_\alpha u_{\alpha'}^*)(A_{\alpha\alpha'}^{\otimes2}-B_{\alpha\alpha}^{\otimes 2})
 \end{equation}\]</div>
 <p>Note that here we omit the last term of the equation since for SWAP it is 0. However if deriving the QPD for e.g an iSWAP gate the last term would also be relevant. That general case is worked through in <a class="reference internal" href="General_2q_derivation.html"><span class="std std-doc">General two-qubit QPD derivation</span></a>, which QCut uses to generate a QPD for any two-qubit gate.</p>
