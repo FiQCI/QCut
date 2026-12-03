@@ -136,6 +136,26 @@ def _check_api_documented(app, env):
             )
 
 
+def _add_matomo(app):
+    """Load the FiQCI Matomo Tag Manager container when its env vars are set."""
+    url = os.environ.get("MATOMO_URL")
+    container = os.environ.get("MATOMO_TAG_MANAGER_CONTAINER")
+    if not (url and container):
+        return
+    app.add_js_file(
+        None,
+        body=(
+            "var _mtm = window._mtm = window._mtm || [];"
+            "_mtm.push({'mtm.startTime': new Date().getTime(), 'event': 'mtm.Start'});"
+            "var d = document, g = d.createElement('script'), "
+            "s = d.getElementsByTagName('script')[0];"
+            f"g.async = true; g.src = 'https://{url}/js/container_{container}.js';"
+            "s.parentNode.insertBefore(g, s);"
+        ),
+    )
+
+
 def setup(app):
     app.connect("autodoc-process-bases", _public_bases)
     app.connect("env-check-consistency", _check_api_documented)
+    _add_matomo(app)
