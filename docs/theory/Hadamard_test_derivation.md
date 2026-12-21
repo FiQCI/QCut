@@ -71,7 +71,9 @@ so $2^{k+1} - 1$ for $k$ CNOT gates against $3^k$, with $4^k$ terms. For paralle
 
 ## In QCut
 
-`CutOptions.ancilla_gate_cuts` decides where this is used. Under the default `"auto"`, the gate cuts between each pair of subcircuits are cut this way only where it costs strictly less than without ancillas, and only if the ancillas fit `max_qubits`. So a lone CZ, or parallel rotations, keep their ancilla-free decompositions. `True` cuts every pair this way and `False` never does. A group stops growing before its term count would pass `max_exact_groups`.
+`CutOptions.ancilla_gate_cuts` decides where this is used. Under the default `"auto"`, the gate cuts between each pair of subcircuits are cut this way only where it costs strictly less than without ancillas, and only if the ancillas fit `max_qubits`. So a lone CZ, or parallel rotations, keep their ancilla-free decompositions. `True` cuts every pair this way and `False` never does. A group takes every gate cut between its pair, however many.
+
+The term list has $m^2$ entries for $m = \prod_k m_k$, so it is only built when the experiment is enumerated. Sampling draws terms by name instead. Since $c_i = \prod_k c_{i_k}$, the indices are drawn one cut at a time. With probability $2(\lVert c \rVert_1^2 - \lVert c \rVert_2^2)/\phi$ a draw is an $i \ne j$ term: $i$ and $j$ are drawn independently with weights $c$, redrawn while equal, and $g$ is a fair coin. Otherwise it is an $i = j$ term, with $i$ drawn with weights $c^2$. That gives each term probability $|c|/\phi$, as the listed decomposition would.
 
 (ht-ref)=
 ## References

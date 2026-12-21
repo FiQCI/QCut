@@ -134,10 +134,10 @@ two-qubit unitary 16 rather than 58. See :doc:`the derivation
     Never add ancillas.
 
 The ancilla is measured once, after the last gate it controls, so there is no
-mid-circuit measurement and no classical communication. A group of cuts grows only
-until its term count would pass ``max_exact_groups``. Transpiling places each ancilla
-next to the qubits it controls, also through IQM's transpiler and on resonator
-machines. Under ``"auto"``, a group whose ancilla still ends up uncoupled falls back to
+mid-circuit measurement and no classical communication. A group holds every gate cut
+between its two subcircuits, however many. When the experiment is sampled, its terms are
+drawn one at a time without being listed. Transpiling places each ancilla next to the
+qubits it controls, also through IQM's transpiler and on resonator machines. Under ``"auto"``, a group whose ancilla still ends up uncoupled falls back to
 cuts without ancillas. Gates with unbound parameters are not grouped.
 
 Wire cuts with one-way classical communication
