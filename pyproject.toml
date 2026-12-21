@@ -60,6 +60,11 @@ benchmark = [
     "networkx>=3.0",
     "psutil>=5.9",
 ]
+# Comparing QCut against BSC's qdislib: uv run --group benchmark-qdislib ...
+benchmark-qdislib = [
+    { include-group = "benchmark" },
+    "qdislib[qibo,qiskit]==2.0.0",
+]
 
 
 [project.urls]
