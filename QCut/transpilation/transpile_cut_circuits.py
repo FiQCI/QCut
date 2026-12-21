@@ -15,7 +15,12 @@ from qiskit.transpiler import PassManager, Target
 from QCut.errors.qcuterror import QCutError
 from QCut.model.cutcircuit import CutCircuit, CutExperiment
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
-from QCut.qpd.bundle import locate_placeholders, plan_bundles
+from QCut.qpd.bundle import (
+    ANCILLA_PREFIX,
+    locate_ancillas,
+    locate_placeholders,
+    plan_bundles,
+)
 from QCut.transpilation.move_routing import move_route
 from QCut.utils.backend import is_resonator_backend
 from QCut.utils.circuit import (
@@ -71,9 +76,32 @@ def _block_spans(
         fits=lambda bundle: bundle.size <= WIDEST_BLOCK_MARKER,
     )
     placeholders = locate_placeholders(cut_circuit.subcircuits)
+    ancillas = locate_ancillas(cut_circuit.subcircuits)
     spans: dict[int, list[MarkerSpan]] = defaultdict(list)
     members: dict[str, list[str]] = {}
     for order, bundle in enumerate(bundles):
+        if bundle.kind == "hadamard":
+            # One two-qubit block per cut, on its ancilla and its own qubit.
+            for side, group in enumerate(bundle.layout):
+                for position, member in enumerate(group):
+                    placeholder = placeholders[member]
+                    owner = placeholder.subcircuit
+                    ancilla = ancillas[(member[0], owner)]
+                    subcircuit = cut_circuit.subcircuits[owner]
+                    name = f"{BLOCK_MARKER}_{order}_{side}_{position}"
+                    spans[owner].append(
+                        MarkerSpan(
+                            name,
+                            (ancilla.qubit, placeholder.qubit),
+                            (ancilla.index, placeholder.index),
+                            placeholder.index,
+                        )
+                    )
+                    members[name] = [
+                        subcircuit.data[ancilla.index].operation.name,
+                        subcircuit.data[placeholder.index].operation.name,
+                    ]
+            continue
         if bundle.size < 2:
             continue
         for side, group in enumerate(bundle.layout):
@@ -91,6 +119,65 @@ def _block_spans(
             )
             members[name] = [subcircuit.data[index].operation.name for index in indices]
     return spans, members
+
+
+def _check_ancillas(subcircuits, backend, options) -> list[QuantumCircuit]:
+    """Drop the ancilla groups routing left uncoupled from a qubit they control.
+
+    An ancilla's blocks go in after transpiling, so they only run where the device
+    couples the ancilla to each cut's qubit. Routing them as one marker per cut makes
+    that so on the plain qiskit path, but not when that falls back, nor through IQM's
+    transpiler or on a resonator machine. A dropped group's cuts are decomposed without
+    ancillas instead, and its ancillas stay idle.
+
+    Raises:
+        QCutError: a group would be dropped but ``ancilla_gate_cuts`` is True.
+    """
+    from QCut.qpd.qpd_operations import _coupled_pairs
+
+    ancillas = locate_ancillas(subcircuits)
+    coupled = _coupled_pairs(backend) if ancillas else None
+    if coupled is None:
+        return subcircuits
+    placeholders = locate_placeholders(subcircuits)
+
+    def pair_of(cut: int) -> frozenset[int]:
+        return frozenset(placeholders[(cut, side)].subcircuit for side in (0, 1))
+
+    stranded = set()
+    for (cut, sub), ancilla in ancillas.items():
+        data = next(
+            placeholders[(cut, side)]
+            for side in (0, 1)
+            if placeholders[(cut, side)].subcircuit == sub
+        )
+        if frozenset((ancilla.qubit, data.qubit)) not in coupled:
+            stranded.add(pair_of(cut))
+    if not stranded:
+        return subcircuits
+
+    dropped = sorted({cut for cut, _ in ancillas if pair_of(cut) in stranded})
+    if options.ancilla_gate_cuts is True:
+        raise QCutError(
+            f"the ancillas of cuts {dropped} did not end up next to the qubits they "
+            "control on this backend. Transpile with use_iqm_transpiler=False, or "
+            "transpile the experiment circuits instead, or set "
+            "ancilla_gate_cuts='auto' to cut them without ancillas."
+        )
+    logger.info(
+        "Cutting %s without ancillas, since the backend does not couple their "
+        "ancillas to the qubits they control.",
+        dropped,
+    )
+    names = {f"{ANCILLA_PREFIX}{cut}" for cut in dropped}
+    out = []
+    for subcircuit in subcircuits:
+        kept = subcircuit.copy()
+        for index in range(len(kept.data) - 1, -1, -1):
+            if kept.data[index].operation.name in names:
+                kept.data.pop(index)
+        out.append(kept)
+    return out
 
 
 def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set[str]:
@@ -235,6 +322,7 @@ def _placeholder_gates(cut_circuit) -> dict[str, Gate]:
         if isinstance(location, CutLocation):
             add(f"cut{location.gate_name.upper()}_t_{ind}")
             add(f"cut{location.gate_name.upper()}_c_{ind}")
+            add(f"{ANCILLA_PREFIX}{ind}")
         elif isinstance(location, SingleQubitCutLocation):
             add(f"Meas_{ind}")
             add(f"Init_{ind}")
@@ -404,6 +492,7 @@ def transpile_subcircuits(
             barriers_to_markers(route(subcircuit), marker_names)
             for subcircuit in cut_circuit.subcircuits
         ]
+        transpiled = _check_ancillas(transpiled, backend, cut_circuit.options)
         return cut_circuit._replace(subcircuits=transpiled, backend=backend)
 
     def qiskit_translate(subcircuit, spans_for):
@@ -432,6 +521,7 @@ def transpile_subcircuits(
         )
         for index, subcircuit in enumerate(cut_circuit.subcircuits)
     ]
+    transpiled = _check_ancillas(transpiled, backend, cut_circuit.options)
 
     return cut_circuit._replace(subcircuits=transpiled, backend=backend)
 
