@@ -600,22 +600,28 @@ def transpile_experiments(
     if not isinstance(cut_experiment, CutExperiment):
         raise ValueError("cut_experiment must be of type CutExperiment.")
 
-    translated = iter(
-        transpile_circuits(
-            [
-                circuit
-                for exps in cut_experiment.experiments
-                for exp in exps
-                for circuit in exp.values()
-            ],
-            backend,
-            optimization_level,
-            transpile_options,
-            use_iqm_transpiler,
+    # Groups share circuit objects, so each is transpiled once and stays shared.
+    distinct = {
+        id(circuit): circuit
+        for exps in cut_experiment.experiments
+        for exp in exps
+        for circuit in exp.values()
+    }
+    translated = dict(
+        zip(
+            distinct,
+            transpile_circuits(
+                list(distinct.values()),
+                backend,
+                optimization_level,
+                transpile_options,
+                use_iqm_transpiler,
+            ),
+            strict=True,
         )
     )
     subexperiments = [
-        [{ind: next(translated) for ind in exp} for exp in exps]
+        [{ind: translated[id(circuit)] for ind, circuit in exp.items()} for exp in exps]
         for exps in cut_experiment.experiments
     ]
 
