@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from qiskit import QuantumCircuit
-from qiskit.circuit import Measure
+from qiskit.circuit import Gate, Measure
 from qiskit.circuit.library import (
     CPhaseGate,
     CXGate,
@@ -32,7 +32,9 @@ from QCut.qpd.qpd_hadamard import (
     local_terms,
     term_count,
 )
+from QCut.transpilation.stand_ins import claim_stand_ins
 from QCut.transpilation.transpile_cut_circuits import _check_ancillas
+from QCut.utils.circuit import NonCommutingGate
 
 GATES = [
     CZGate(),
@@ -76,7 +78,8 @@ def _exact_counts(circuit: QuantumCircuit, shots: int) -> dict[str, float]:
                         split.append((tuple(key), new))
             branches = split
             continue
-        operator = Operator(instruction.operation)
+        # A MOVE swaps a qubit's state with the resonator's, which holds |0> otherwise.
+        operator = Operator(SwapGate() if name == "move" else instruction.operation)
         branches = [(bits, state.evolve(operator, qargs)) for bits, state in branches]
 
     counts: dict[str, float] = {}
@@ -410,6 +413,79 @@ def test_an_unroutable_group_raises_when_ancillas_are_forced():
     )
     with pytest.raises(QCutError, match="did not end up next to"):
         _check_ancillas(cut_circuit.subcircuits, _Uncoupled(), cut_circuit.options)
+
+
+@pytest.mark.parametrize("backend_name", ["IQMFakeAdonis", "IQMFakeDeneb"])
+@pytest.mark.parametrize(
+    ("cuts", "between"),
+    [
+        ([CZGate(), CZGate()], True),
+        ([CXGate(), RXXGate(0.7)], False),
+        ([UnitaryGate(random_unitary(4, seed=7)), CZGate()], True),
+    ],
+    ids=["two-cz", "back-to-back", "su4-cz"],
+)
+def test_iqm_routing_keeps_the_ancillas(backend_name, cuts, between):
+    """IQM's transpiler routes each ancilla to its qubit, through a resonator too."""
+    iqm = pytest.importorskip(
+        "iqm.qiskit_iqm", reason='needs the IQM adapter: pip install "QCut[iqm]"'
+    )
+    backend = getattr(iqm, backend_name)()
+    options = CutOptions(ancilla_gate_cuts=True, consolidate="never")
+    cut_circuit, experiment = _check_exact(
+        _two_pieces(cuts, between=between),
+        _two_pieces(cuts, cut=False, between=between),
+        options,
+        backend,
+    )
+    names = {i.operation.name for s in cut_circuit.subcircuits for i in s.data}
+    assert {"HTCZ_0", "HTCZ_1"} <= names
+    assert experiment.num_groups == term_count([local_terms(g) for g in cuts])
+
+
+_MOVE = Gate("move", 2, [])
+
+
+def _fenced(between) -> QuantumCircuit:
+    """Ancilla 0 and qubit 1 fenced as routing leaves them, ``between`` the fences.
+
+    Qubit 2 is a resonator and qubit 3 another qubit.
+    """
+    circuit = QuantumCircuit(4)
+    circuit.append(NonCommutingGate("HTA_0"), [0])
+    circuit.append(NonCommutingGate("HTD_0"), [1])
+    for operation, qubits in between:
+        circuit.append(operation, qubits)
+    circuit.append(NonCommutingGate("HT_0"), [0])
+    circuit.append(NonCommutingGate("cutCZ_c_0"), [1])
+    return circuit
+
+
+@pytest.mark.parametrize(
+    ("between", "at"),
+    [
+        ([(CZGate(), [0, 1])], 2),
+        ([(_MOVE, [1, 2]), (CZGate(), [0, 2]), (_MOVE, [1, 2])], 3),
+        ([(_MOVE, [0, 2]), (CZGate(), [1, 2]), (_MOVE, [0, 2])], 3),
+    ],
+    ids=["direct", "data-moved", "ancilla-moved"],
+)
+def test_a_routed_stand_in_is_found(between, at):
+    claimed = claim_stand_ins(_fenced(between))
+    assert claimed.data[at].operation.name == "HTCZ_0"
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        [(CZGate(), [0, 1]), (CZGate(), [1, 3])],
+        [(_MOVE, [1, 2]), (CZGate(), [0, 2]), (CZGate(), [3, 2]), (_MOVE, [1, 2])],
+        [(CZGate(), [0, 3])],
+    ],
+    ids=["another-gate", "resonator-shared", "wrong-pair"],
+)
+def test_an_unclear_stand_in_is_not_guessed(between):
+    assert claim_stand_ins(_fenced(between)) is None
 
 
 def test_the_qubit_budget_is_respected():
