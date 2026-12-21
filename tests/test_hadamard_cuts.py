@@ -1,5 +1,8 @@
 """Tests for cutting gates with an ancilla on each side, by two Hadamard tests."""
 
+import itertools
+from collections import Counter
+
 import numpy as np
 import pytest
 from qiskit import QuantumCircuit
@@ -29,7 +32,9 @@ from QCut.qpd.qpd_generate import gamma_optimal, u_from_kak
 from QCut.qpd.qpd_hadamard import (
     gamma_hadamard,
     hadamard_qpd,
+    hadamard_term,
     local_terms,
+    sample_hadamard_terms,
     term_count,
 )
 from QCut.transpilation.stand_ins import claim_stand_ins
@@ -512,6 +517,44 @@ def test_sampling_draws_over_the_ancilla_decomposition():
     experiment = ck.get_experiment_circuits(cut_circuit, ["ZZZZ"])
     assert experiment.sampled
     assert np.abs(experiment.coefficients).sum() == pytest.approx(7)
+
+
+def test_drawn_terms_follow_the_listed_decomposition():
+    gates = [CXGate(), RXXGate(0.9), UnitaryGate(random_unitary(4, seed=5))]
+    per_cut = [local_terms(g) for g in gates]
+    sides = (((0, 0), (1, 0), (2, 0)), ((0, 1), (1, 1), (2, 1)))
+    listed = hadamard_qpd(per_cut, sides)
+    indices = list(itertools.product(*(range(len(t)) for t in per_cut)))
+    keys = [(i, i, None) for i in indices] + [
+        (i, j, g) for i, j in itertools.combinations(indices, 2) for g in (0, 1)
+    ]
+    cache: dict = {}
+    for key, term in zip(keys, listed, strict=True):
+        built = hadamard_term(per_cut, sides, key, cache)
+        assert built["c"] == pytest.approx(term["c"], abs=EXACT)
+        assert built["op_0"] == term["op_0"] and built["op_1"] == term["op_1"]
+
+    draws = 200_000
+    counts = Counter(sample_hadamard_terms(per_cut, draws, np.random.default_rng(1)))
+    assert set(counts) <= set(keys)
+    p = np.array([abs(term["c"]) for term in listed]) / gamma_hadamard(per_cut)
+    seen = np.array([counts[key] for key in keys]) / draws
+    assert np.all(np.abs(seen - p) < 5 * np.sqrt(p * (1 - p) / draws) + 1e-12)
+
+
+def test_a_group_too_large_to_list_is_sampled(monkeypatch):
+    def refuse(*_args):
+        raise AssertionError("listed every term of an ancilla group")
+
+    monkeypatch.setattr("QCut.qpd.qpd_operations.hadamard_qpd", refuse)
+    options = CutOptions(consolidate="never", num_samples=200, seed=4)
+    cuts = [CZGate()] * 8
+    cut_circuit = ck.get_locations_and_subcircuits(_two_pieces(cuts), options=options)
+    experiment = ck.get_experiment_circuits(cut_circuit, ["ZZZZ"])
+    assert experiment.sampled
+    # All eight in one group: 2^9 - 1, where a group of four and four CZs alone would
+    # cost (2^5 - 1) * 3^4.
+    assert np.abs(experiment.coefficients).sum() == pytest.approx(2**9 - 1)
 
 
 def test_unknown_strategy_is_rejected():

@@ -145,6 +145,24 @@ def test_a_changed_parameter_changes_the_fingerprint():
     assert circuit_fingerprint(_base()) != circuit_fingerprint(other)
 
 
+def test_unitary_gates_are_told_apart_by_their_matrix_without_synthesis(monkeypatch):
+    """Synthesising each one took seconds over a few hundred communicating wire cuts."""
+
+    def refuse(_self):
+        raise AssertionError("fingerprinting synthesised a unitary")
+
+    monkeypatch.setattr(UnitaryGate, "_define", refuse)
+
+    def with_unitary(seed):
+        circuit = QuantumCircuit(2, 2)
+        circuit.append(UnitaryGate(random_unitary(4, seed=seed)), [0, 1])
+        circuit.measure([0, 1], [0, 1])
+        return circuit
+
+    assert circuit_fingerprint(with_unitary(1)) == circuit_fingerprint(with_unitary(1))
+    assert circuit_fingerprint(with_unitary(1)) != circuit_fingerprint(with_unitary(2))
+
+
 def test_a_different_clbit_target_changes_the_fingerprint():
     other = QuantumCircuit(2, 2)
     other.h(0)
