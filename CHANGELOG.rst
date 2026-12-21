@@ -18,6 +18,9 @@ Gate cutting with ancillas
   are used only where they cost strictly less and fit :code:`max_qubits`, so circuits
   whose cuts are already optimal are cut exactly as before. :code:`True` always uses
   them, :code:`False` never does.
+- A group holds every gate cut between its two subcircuits. When it is sampled, its
+  terms are drawn one at a time rather than listed, so its size is not limited by
+  :code:`max_exact_groups`.
 - When transpiling for a backend, each cut's block is routed onto the ancilla and the
   cut's qubit. Through IQM's transpiler a CZ stand-in does the routing, so this works
   on resonator machines too. Where routing still leaves the two uncoupled, the group
