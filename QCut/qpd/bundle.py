@@ -50,6 +50,13 @@ SIDE_0, SIDE_1 = 0, 1
 #: are recognised by.
 ANCILLA_PREFIX: str = "HT_"
 
+#: Name prefixes of what IQM's transpiler leaves for a cut's ancilla: the markers
+#: before its CZ stand-in, on the ancilla and on the cut's qubit, and the stand-in
+#: itself. See :mod:`QCut.transpilation.stand_ins`.
+STAND_IN_ANCILLA: str = "HTA_"
+STAND_IN_DATA: str = "HTD_"
+STAND_IN: str = "HTCZ_"
+
 
 @dataclass(frozen=True)
 class Bundle:
