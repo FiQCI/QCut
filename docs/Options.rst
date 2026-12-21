@@ -106,6 +106,40 @@ qubits of one subcircuit at once. Anything that does not qualify is cut on its o
 before, so turning this on can only help. ``QCut.bundle.plan_bundles`` reports what it
 grouped and what that saved at INFO level.
 
+Cutting gates with an ancilla on each side
+------------------------------------------
+
+``ancilla_gate_cuts`` (default ``"auto"``) cuts all the gates between two subcircuits
+with one decomposition, at the cost of one extra qubit in each. The gates do not have to
+be parallel or about one axis. Each two-qubit gate
+costs its optimal :math:`\gamma`, and :math:`k` of them together cost
+:math:`2\prod_s \lVert c_s\rVert_1^2 - 1`, so :math:`2^{k+1} - 1` for :math:`k` CNOT gates
+in any arrangement. Terms drop too: one CZ takes 4 rather than 6, and a generic
+two-qubit unitary 16 rather than 58. See :doc:`the derivation
+<theory/Hadamard_test_derivation>`.
+
+``"auto"``
+    Use ancillas between a pair of subcircuits only where that costs strictly less than
+    the cuts would without, and only where the ancillas fit ``max_qubits``. A single
+    named gate and parallel rotations are already optimal without ancillas, so they
+    keep their ancilla-free decompositions. Two CZ gates with other gates between them
+    cost :math:`\gamma = 7` over 16 subexperiments rather than 9 over 36.
+
+``True``
+    Use ancillas between every pair of subcircuits joined by gate cuts. Raises if the
+    ancillas do not fit ``max_qubits``, or if a backend's layout leaves an ancilla
+    uncoupled from a qubit it controls.
+
+``False``
+    Never add ancillas.
+
+The ancilla is measured once, after the last gate it controls, so there is no
+mid-circuit measurement and no classical communication. A group of cuts grows only
+until its term count would pass ``max_exact_groups``. Transpiling places each ancilla
+next to the qubits it controls, also through IQM's transpiler and on resonator
+machines. Under ``"auto"``, a group whose ancilla still ends up uncoupled falls back to
+cuts without ancillas. Gates with unbound parameters are not grouped.
+
 Wire cuts with one-way classical communication
 ----------------------------------------------
 
