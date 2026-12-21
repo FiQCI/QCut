@@ -16,7 +16,6 @@ from qiskit.converters import circuit_to_dag, dag_to_circuit
 from QCut.errors.qcuterror import QCutError
 from QCut.model.cutcircuit import CutCircuit, CutExperiment
 from QCut.qpd.bundle import (
-    ANCILLA_PREFIX,
     SIDE_1,
     communication_waves,
     locate_placeholders,
@@ -25,10 +24,12 @@ from QCut.qpd.bundle import (
 )
 from QCut.qpd.qpd_locc import CommunicationPlan
 from QCut.qpd.qpd_operations import (
+    HadamardMarks,
     _insert_2qubit_gate_cut_qpd,
     _insert_bundle_qpd,
     _insert_hadamard_qpd,
     _insert_wire_cut_qpd,
+    _mark_of,
     coupling_filter,
     get_qpd_combinations,
     qpd_for_bundle,
@@ -191,15 +192,7 @@ def _build_experiment_circuit(
     """
     subcircuit = circ.copy_empty_like()
     subcircuit._data = circ._data.copy(copy_instructions=False)
-    # An ancilla placeholder only says which wire a cut's ancilla is on. Taking them
-    # out first leaves every other placeholder to shift only by what goes in for it.
-    ancillas = {}
-    for index in range(len(subcircuit.data) - 1, -1, -1):
-        instruction = subcircuit.data[index]
-        name = instruction.operation.name
-        if name.startswith(ANCILLA_PREFIX):
-            ancillas[int(name[len(ANCILLA_PREFIX) :])] = instruction.qubits[0]
-            subcircuit.data.pop(index)
+    marks = HadamardMarks.scan(subcircuit, placeholder_ops)
     offset = 0
     classical_bit_index = 0
     qpd_qubits = []  # store the qubit indices of qubits used for qpd
@@ -217,7 +210,7 @@ def _build_experiment_circuit(
         for index, instruction in enumerate(subcircuit.data)
     }
     placeholders_here = []
-    for op in placeholder_ops:
+    for op in [*placeholder_ops, *marks.instructions]:
         if op.operation.name not in position:
             raise QCutError(
                 f"Placeholder '{op.operation.name}' is missing from its "
@@ -229,7 +222,9 @@ def _build_experiment_circuit(
 
     for ind, op in placeholders_here:
         parsed = parse_placeholder(op.operation.name)
-        bundle = bundle_of_cut.get(parsed[0]) if parsed is not None else None
+        mark = _mark_of(op.operation.name)
+        cut = parsed[0] if parsed is not None else mark[1] if mark is not None else None
+        bundle = bundle_of_cut.get(cut) if cut is not None else None
         if bundle is not None and bundle.kind == "hadamard":
             offset, classical_bit_index = _insert_hadamard_qpd(
                 ind,
@@ -238,7 +233,7 @@ def _build_experiment_circuit(
                 offset,
                 qpd,
                 bundle,
-                ancillas,
+                marks,
                 classical_bit_index,
             )
 
