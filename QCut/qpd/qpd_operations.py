@@ -40,7 +40,9 @@ from QCut.qpd.qpd_generate import gamma, gamma_for_gate, qpd_from_gate
 from QCut.qpd.qpd_hadamard import (
     gamma_hadamard,
     hadamard_qpd,
+    hadamard_term,
     local_terms,
+    sample_hadamard_terms,
     term_count,
 )
 from QCut.qpd.qpd_joint import (
@@ -142,8 +144,8 @@ def _hadamard_gates(bundle: Bundle, cut_locations: list) -> list:
     return gates
 
 
-def _hadamard_qpd_for(bundle: Bundle, cut_locations: list) -> list[dict]:
-    """Return the decomposition of a group of cuts sharing an ancilla pair."""
+def _hadamard_parts(bundle: Bundle, cut_locations: list) -> tuple[list, tuple, tuple]:
+    """Return a group's ``(per_cut, sides, cache key)`` for :mod:`qpd_hadamard`."""
     gates = _hadamard_gates(bundle, cut_locations)
     position = {cut: index for index, cut in enumerate(bundle.cuts)}
     sides = tuple(
@@ -151,11 +153,24 @@ def _hadamard_qpd_for(bundle: Bundle, cut_locations: list) -> list[dict]:
         for members in bundle.layout
     )
     key = (sides, tuple(gate.to_matrix().round(12).tobytes() for gate in gates))
+    return [local_terms(gate) for gate in gates], sides, key
+
+
+def _hadamard_qpd_for(bundle: Bundle, cut_locations: list) -> list[dict]:
+    """Return the decomposition of a group of cuts sharing an ancilla pair."""
+    per_cut, sides, key = _hadamard_parts(bundle, cut_locations)
     if key not in _HADAMARD_CACHE:
         if len(_HADAMARD_CACHE) >= _HADAMARD_CACHE_SIZE:
             _HADAMARD_CACHE.clear()
-        _HADAMARD_CACHE[key] = hadamard_qpd([local_terms(g) for g in gates], sides)
+        _HADAMARD_CACHE[key] = hadamard_qpd(per_cut, sides)
     return _HADAMARD_CACHE[key]
+
+
+def bundle_term_count(bundle: Bundle, cut_locations: list) -> int:
+    """Return how many terms a bundle's QPD has, without building an ancilla group's."""
+    if bundle.kind == "hadamard":
+        return term_count(_hadamard_parts(bundle, cut_locations)[0])
+    return len(qpd_for_bundle(bundle, cut_locations))
 
 
 def plan_hadamard_groups(
@@ -163,9 +178,9 @@ def plan_hadamard_groups(
 ) -> list[tuple[tuple[int, int], list[int]]]:
     """Decide which gate cuts share an ancilla pair, per pair of subcircuits.
 
-    Every gate cut between one pair joins, in circuit order, until the group's term
-    count would pass ``options.max_exact_groups``. Under ``"auto"`` a group is kept only
-    if it costs strictly less than what the same cuts cost without ancillas.
+    Every gate cut between one pair with a bound gate joins. Under ``"auto"`` a group is
+    kept only if it costs strictly less than what the same cuts cost without ancillas.
+    Its size is not limited, since a group too large to list is sampled term by term.
 
     Returns:
         ``(pair, cuts)`` per group, in pair order.
@@ -188,13 +203,7 @@ def plan_hadamard_groups(
             gate = hadamard_gate(cut_locations[index])
             if gate is not None:
                 terms[index] = local_terms(gate)
-        group: list[int] = []
-        for index in terms:
-            if term_count([terms[cut] for cut in [*group, index]]) > (
-                options.max_exact_groups
-            ):
-                break
-            group.append(index)
+        group = list(terms)
         if not group:
             continue
         if mode == "auto":
@@ -651,25 +660,15 @@ def sample_qpd_combinations(
         count the estimator must normalise by rather than ``len(combinations)``.
     """
     bundles = default_bundles(cut_locations) if bundles is None else bundles
-    qpd_lists = [qpd_for_bundle(bundle, cut_locations) for bundle in bundles]
-    gammas = [gamma(qpd) for qpd in qpd_lists]
-    gamma_total = float(np.prod(gammas))
-
     rng = np.random.default_rng(seed)
-    per_bundle_draws = [
-        rng.choice(
-            len(qpd),
-            size=num_samples,
-            p=np.array([abs(term["c"]) for term in qpd]) / gamma,
-        )
-        for qpd, gamma in zip(qpd_lists, gammas)
-    ]
+    drawn = [_draw_terms(bundle, cut_locations, num_samples, rng) for bundle in bundles]
+    gamma_total = float(np.prod([total for total, _, _ in drawn]))
 
-    counts = Counter(zip(*per_bundle_draws))
+    counts = Counter(zip(*(draws for _, draws, _ in drawn)))
     combinations: list[tuple[dict, ...]] = []
     coefficients: list[float] = []
     for key, count in counts.items():
-        choice = tuple(qpd_lists[bundle][term] for bundle, term in enumerate(key))
+        choice = tuple(drawn[bundle][2](term) for bundle, term in enumerate(key))
         sign = float(np.prod([np.sign(term["c"]) for term in choice]))
         combinations.append(_spread(bundles, choice, len(cut_locations)))
         coefficients.append(sign * gamma_total * count / num_samples)
@@ -682,6 +681,32 @@ def sample_qpd_combinations(
         gamma_total,
     )
     return combinations, np.array(coefficients), num_samples
+
+
+def _draw_terms(bundle: Bundle, cut_locations: list, num_samples: int, rng) -> tuple:
+    """Draw a bundle's terms with probability proportional to ``|c|``.
+
+    Returns ``(gamma, draws, term_of)``, where ``term_of`` builds the term a draw
+    names. An ancilla group's terms are drawn by name and built only when drawn, as its
+    full list grows as the square of the product of its gates' term counts.
+    """
+    if bundle.kind == "hadamard":
+        per_cut, sides, _ = _hadamard_parts(bundle, cut_locations)
+        cache: dict = {}
+        built: dict = {}
+
+        def term_of(key):
+            if key not in built:
+                built[key] = hadamard_term(per_cut, sides, key, cache)
+            return built[key]
+
+        draws = sample_hadamard_terms(per_cut, num_samples, rng)
+        return gamma_hadamard(per_cut), draws, term_of
+
+    qpd = qpd_for_bundle(bundle, cut_locations)
+    total = gamma(qpd)
+    weights = np.array([abs(term["c"]) for term in qpd]) / total
+    return total, rng.choice(len(qpd), size=num_samples, p=weights), qpd.__getitem__
 
 
 def _coupled_pairs(backend) -> set[frozenset[int]] | None:
