@@ -21,6 +21,7 @@ Gate cutting with ancillas
 - A group holds every gate cut between its two subcircuits. When it is sampled, its
   terms are drawn one at a time rather than listed, so its size is not limited by
   :code:`max_exact_groups`.
+- Circuit fingerprinting no longer redundantly synthesises unitary gates.
 - When transpiling for a backend, each cut's block is routed onto the ancilla and the
   cut's qubit. Through IQM's transpiler a CZ stand-in does the routing, so this works
   on resonator machines too. Where routing still leaves the two uncoupled, the group
