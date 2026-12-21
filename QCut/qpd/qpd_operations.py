@@ -8,17 +8,24 @@ from __future__ import annotations
 import itertools
 import logging
 from collections import Counter
+from dataclasses import dataclass
 from itertools import product
 from typing import Iterable
 
 import numpy as np
+from qiskit import QuantumCircuit
 from qiskit.circuit import (
     CircuitInstruction,
 )
+from qiskit.circuit.library import CZGate
 
 from QCut.errors.qcuterror import QCutError
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
 from QCut.qpd.bundle import (
+    ANCILLA_PREFIX,
+    STAND_IN,
+    STAND_IN_ANCILLA,
+    STAND_IN_DATA,
     Bundle,
     _candidate_groups,
     flatten_term,
@@ -362,6 +369,89 @@ def _insert_2qubit_gate_cut_qpd(
     return offset, classical_bit_index
 
 
+#: The ancilla markers, longest first so ``HT_`` matches none of the others.
+_HADAMARD_MARKS = (STAND_IN, STAND_IN_ANCILLA, STAND_IN_DATA, ANCILLA_PREFIX)
+
+
+@dataclass
+class HadamardMarks:
+    """What a subcircuit holds for its ancilla cuts, as the experiment builder needs it.
+
+    ``instructions`` are the ancilla markers, ``ancillas`` the wire of each cut's
+    ancilla, ``sides`` each cut's side in this subcircuit, and ``stand_ins`` the cuts
+    routed with a CZ stand-in.
+    """
+
+    instructions: list
+    ancillas: dict
+    sides: dict[int, int]
+    stand_ins: set[int]
+
+    @classmethod
+    def scan(cls, subcircuit: QuantumCircuit, placeholder_ops: list) -> HadamardMarks:
+        instructions = [
+            instruction
+            for instruction in subcircuit.data
+            if _mark_of(instruction.operation.name) is not None
+        ]
+        ancillas, stand_ins = {}, set()
+        for instruction in instructions:
+            prefix, cut = _mark_of(instruction.operation.name)
+            if prefix == ANCILLA_PREFIX:
+                ancillas[cut] = instruction.qubits[0]
+            elif prefix == STAND_IN:
+                stand_ins.add(cut)
+        sides = dict(
+            parsed
+            for op in placeholder_ops
+            if (parsed := parse_placeholder(op.operation.name)) is not None
+        )
+        return cls(instructions, ancillas, sides, stand_ins)
+
+
+def _mark_of(name: str) -> tuple[str, int] | None:
+    """``(prefix, cut)`` for an ancilla marker's name, else None."""
+    for prefix in _HADAMARD_MARKS:
+        if name.startswith(prefix):
+            return prefix, int(name[len(prefix) :])
+    return None
+
+
+def _split_block(block: QuantumCircuit) -> tuple[bool, dict]:
+    """Split a block at its CZ, into what comes before and after it on each qubit.
+
+    Returns:
+        Whether the block has a CZ, and ``{(after, qubit): part}``, each part a circuit
+        like the block holding only gates on that qubit. A block without a CZ is all
+        after it.
+
+    Raises:
+        QCutError: the block has a two-qubit gate other than one CZ.
+    """
+    entangling = [
+        index
+        for index, instruction in enumerate(block.data)
+        if len(instruction.qubits) == 2
+    ]
+    if len(entangling) > 1 or (
+        entangling and block.data[entangling[0]].operation.name != "cz"
+    ):
+        raise QCutError(
+            "an ancilla cut's block needs to be at most one CZ between single-qubit "
+            "gates to go where routing put its stand-in, but it holds "
+            f"{dict(block.count_ops())}"
+        )
+    at = entangling[0] if entangling else -1
+    parts = {
+        (after, qubit): block.copy_empty_like() for after in (0, 1) for qubit in (0, 1)
+    }
+    for index, instruction in enumerate(block.data):
+        if index != at:
+            qubit = block.find_bit(instruction.qubits[0]).index
+            parts[(index > at, qubit)].append(instruction)
+    return bool(entangling), parts
+
+
 def _insert_hadamard_qpd(  # noqa: PLR0913
     ind,
     op,
@@ -369,23 +459,59 @@ def _insert_hadamard_qpd(  # noqa: PLR0913
     offset,
     qpd,
     bundle,
-    ancillas,
+    marks: HadamardMarks,
     classical_bit_index,
 ):
-    """Replace one cut's placeholder by its block on ``(ancilla, data)``.
+    """Replace one of an ancilla cut's markers by its share of the cut's block.
 
     The anchor's entry holds one block per cut of each bundle side, in the order of
-    ``bundle.layout``. Each cut takes a classical bit, as a single gate cut does, though
-    only the side's last block writes one.
+    ``bundle.layout``, acting on ``(ancilla, data)``. Without a stand-in the whole block
+    goes in at the cut's placeholder. With one, its gates before the CZ go in at the
+    stand-in's fences, the CZ at the stand-in, and the rest at the ancilla marker and
+    the placeholder, which is where routing left each qubit free.
+
+    Each cut takes a classical bit, as a single gate cut does, though only the side's
+    last block writes one.
     """
-    cut, side = parse_placeholder(op.operation.name)
-    bundle_side = bundle.bundle_side(cut, side)
-    position = bundle.layout[bundle_side].index((cut, side))
+    name = op.operation.name
+    mark = _mark_of(name)
+    prefix, cut = mark if mark is not None else (None, parse_placeholder(name)[0])
+    bundle_side = bundle.bundle_side(cut, marks.sides[cut])
+    position = bundle.layout[bundle_side].index((cut, marks.sides[cut]))
     block = qpd[bundle.anchor][f"op_{bundle_side}"][position]
     at = ind + offset
-    qubits = [ancillas[cut], subcircuit.data[at].qubits[0]]
-    offset += _insert_block(subcircuit, at, block, qubits, classical_bit_index)
-    return offset, classical_bit_index + 1
+
+    if cut not in marks.stand_ins:
+        if prefix is None:
+            qubits = [marks.ancillas[cut], subcircuit.data[at].qubits[0]]
+            offset += _insert_block(subcircuit, at, block, qubits, classical_bit_index)
+            return offset, classical_bit_index + 1
+        subcircuit.data.pop(at)
+        return offset - 1, classical_bit_index
+
+    controlled, parts = _split_block(block)
+    if prefix == STAND_IN:
+        stand_in = subcircuit.data.pop(at)
+        if not controlled:
+            return offset - 1, classical_bit_index
+        subcircuit._data.insert(at, CircuitInstruction(CZGate(), stand_in.qubits))
+        return offset, classical_bit_index
+
+    after, qubit = {
+        STAND_IN_ANCILLA: (False, 0),
+        STAND_IN_DATA: (False, 1),
+        ANCILLA_PREFIX: (True, 0),
+        None: (True, 1),
+    }[prefix]
+    wire = subcircuit.data[at].qubits[0]
+    qubits = [wire if index == qubit else None for index in (0, 1)]
+    offset += _insert_block(
+        subcircuit, at, parts[(after, qubit)], qubits, classical_bit_index
+    )
+    # The ancilla marker comes after the ancilla's last use, so it takes the bit.
+    if prefix == ANCILLA_PREFIX:
+        classical_bit_index += 1
+    return offset, classical_bit_index
 
 
 def _insert_bundle_qpd(  # noqa: PLR0913
