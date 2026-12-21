@@ -29,6 +29,13 @@ Gate cutting with ancillas
 - See `Gate cutting with ancillas
   <https://fiqci.fi/QCut/theory/Hadamard_test_derivation.html>`__.
 
+Faster experiment generation
+----------------------------
+
+- An experiment circuit is built once for each combination of terms of the cuts
+  touching its subcircuit, rather than once per experiment group, and the groups
+  share the same circuit. This leads to less total circuits built.
+
 **Version 2.5.0**
 =================
 
