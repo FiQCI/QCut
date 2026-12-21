@@ -330,7 +330,8 @@ def test_bundling_lowers_the_cost_and_keeps_the_answer():
 
     together, groups_on, gamma_on = _run(_two_partition_circuit(thetas), CutOptions())
     apart, groups_off, gamma_off = _run(
-        _two_partition_circuit(thetas), CutOptions(joint_rotation_cuts=False)
+        _two_partition_circuit(thetas),
+        CutOptions(joint_rotation_cuts=False, ancilla_gate_cuts=False),
     )
 
     assert (groups_on, groups_off) == (30, 36)
@@ -380,9 +381,9 @@ def test_sampling_works_over_bundles():
 
 
 def _bundles(circuit, options=None):
-    cut_circuit = ck.get_locations_and_subcircuits(
-        circuit, options=options or CutOptions()
-    )
+    # These are about grouping parallel gates without ancillas.
+    options = (options or CutOptions()).replace(ancilla_gate_cuts=False)
+    cut_circuit = ck.get_locations_and_subcircuits(circuit, options=options)
     from QCut.utils.circuit import _remove_obsm_2
 
     _remove_obsm_2(cut_circuit.subcircuits)
@@ -631,7 +632,14 @@ def test_find_cuts_bundles_the_cuts_it_chooses():
     seen = {}
     for label, options in [
         ("joint", CutOptions(finder_num_partitions=2)),
-        ("separate", CutOptions(finder_num_partitions=2, joint_rotation_cuts=False)),
+        (
+            "separate",
+            CutOptions(
+                finder_num_partitions=2,
+                joint_rotation_cuts=False,
+                ancilla_gate_cuts=False,
+            ),
+        ),
     ]:
         cut_circuit = ck.find_cuts(circuit.copy(), options=options)
         experiment = ck.get_experiment_circuits(cut_circuit, SIX_QUBIT_OBSERVABLES)
