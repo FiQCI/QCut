@@ -20,7 +20,9 @@ from QCut.errors.qcuterror import QCutError
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
 from QCut.qpd.bundle import (
     Bundle,
+    _candidate_groups,
     flatten_term,
+    hadamard_gate,
     joint_gate,
     locate_placeholders,
     parse_placeholder,
@@ -28,6 +30,12 @@ from QCut.qpd.bundle import (
 )
 from QCut.qpd.qpd import cz_qpd, identity_qpd, iswap_qpd, swap_qpd
 from QCut.qpd.qpd_generate import gamma, gamma_for_gate, qpd_from_gate
+from QCut.qpd.qpd_hadamard import (
+    gamma_hadamard,
+    hadamard_qpd,
+    local_terms,
+    term_count,
+)
 from QCut.qpd.qpd_joint import (
     gamma_joint,
     joint_rotation_qpd_from_gates,
@@ -94,6 +102,8 @@ def qpd_for_bundle(bundle: Bundle, cut_locations: list) -> list[dict]:
     """
     if bundle.kind == "cc_wire":
         return locc_wire_qpd(bundle.size)
+    if bundle.kind == "hadamard":
+        return _hadamard_qpd_for(bundle, cut_locations)
     if bundle.size == 1:
         return qpd_for_location(cut_locations[bundle.anchor])
 
@@ -105,6 +115,111 @@ def qpd_for_bundle(bundle: Bundle, cut_locations: list) -> list[dict]:
             "gates is not equivalent to a single-axis rotation"
         )
     return qpd
+
+
+#: Built ancilla decompositions, keyed by layout and gate matrices. Building one costs
+#: a Weyl decomposition per gate and a block per term, and it is asked for several
+#: times per experiment.
+_HADAMARD_CACHE: dict[tuple, list[dict]] = {}
+_HADAMARD_CACHE_SIZE: int = 64
+
+
+def _hadamard_gates(bundle: Bundle, cut_locations: list) -> list:
+    gates = [hadamard_gate(cut_locations[cut]) for cut in bundle.cuts]
+    if any(gate is None for gate in gates):
+        raise QCutError(
+            f"cuts {bundle.cuts} share an ancilla but not all of them have a bound "
+            "two-qubit gate. Bind the circuit's parameters before generating the "
+            "experiment circuits."
+        )
+    return gates
+
+
+def _hadamard_qpd_for(bundle: Bundle, cut_locations: list) -> list[dict]:
+    """Return the decomposition of a group of cuts sharing an ancilla pair."""
+    gates = _hadamard_gates(bundle, cut_locations)
+    position = {cut: index for index, cut in enumerate(bundle.cuts)}
+    sides = tuple(
+        tuple((position[cut], side) for cut, side in members)
+        for members in bundle.layout
+    )
+    key = (sides, tuple(gate.to_matrix().round(12).tobytes() for gate in gates))
+    if key not in _HADAMARD_CACHE:
+        if len(_HADAMARD_CACHE) >= _HADAMARD_CACHE_SIZE:
+            _HADAMARD_CACHE.clear()
+        _HADAMARD_CACHE[key] = hadamard_qpd([local_terms(g) for g in gates], sides)
+    return _HADAMARD_CACHE[key]
+
+
+def plan_hadamard_groups(
+    cut_locations: list, subcircuits: list, options
+) -> list[tuple[tuple[int, int], list[int]]]:
+    """Decide which gate cuts share an ancilla pair, per pair of subcircuits.
+
+    Every gate cut between one pair joins, in circuit order, until the group's term
+    count would pass ``options.max_exact_groups``. Under ``"auto"`` a group is kept only
+    if it costs strictly less than what the same cuts cost without ancillas.
+
+    Returns:
+        ``(pair, cuts)`` per group, in pair order.
+    """
+    mode = options.ancilla_gate_cuts
+    if mode is False:
+        return []
+    stripped = [subcircuit.copy() for subcircuit in subcircuits]
+    _remove_obsm_2(stripped)
+    placeholders = locate_placeholders(stripped)
+    current = plan_bundles(cut_locations, stripped, options, announce=False)
+
+    candidates = _candidate_groups(
+        cut_locations, placeholders, CutLocation, ordered=False
+    )
+    groups = []
+    for pair, members in sorted(candidates.items()):
+        terms = {}
+        for index in members:
+            gate = hadamard_gate(cut_locations[index])
+            if gate is not None:
+                terms[index] = local_terms(gate)
+        group: list[int] = []
+        for index in terms:
+            if term_count([terms[cut] for cut in [*group, index]]) > (
+                options.max_exact_groups
+            ):
+                break
+            group.append(index)
+        if not group:
+            continue
+        if mode == "auto":
+            before, after = _group_costs(group, members, current, terms, cut_locations)
+            if after >= before * (1 - 1e-9):
+                continue
+        groups.append((pair, group))
+    return groups
+
+
+def _group_costs(group, members, current, terms, cut_locations) -> tuple[float, float]:
+    """What a pair's gate cuts cost without the group, and with it.
+
+    Cuts a bundle shares with the group but which are left out of it are costed on
+    their own, which can only overstate the cost with the group, so the comparison
+    never adds ancillas on a false saving.
+    """
+    chosen, touching = set(group), set(members)
+    before = after = 1.0
+    for bundle in current:
+        cuts = set(bundle.cuts)
+        if not cuts & touching:
+            continue
+        cost = bundle_gamma(bundle, cut_locations)
+        before *= cost
+        if not cuts & chosen:
+            after *= cost
+            continue
+        for cut in cuts - chosen:
+            after *= bundle_gamma(Bundle((cut,), "single"), cut_locations)
+    after *= gamma_hadamard([terms[cut] for cut in group])
+    return before, after
 
 
 def default_bundles(cut_locations: list) -> list[Bundle]:
@@ -132,6 +247,9 @@ def bundle_gamma(bundle: Bundle, cut_locations: list) -> float:
     """
     if bundle.kind == "cc_wire":
         return gamma_locc(bundle.size)
+    if bundle.kind == "hadamard":
+        gates = _hadamard_gates(bundle, cut_locations)
+        return gamma_hadamard([local_terms(gate) for gate in gates])
     if bundle.size > 1:
         thetas = [
             single_axis_theta(joint_gate(cut_locations[cut])) for cut in bundle.cuts
@@ -178,8 +296,8 @@ def plan_cost(cut_circuit, options, respect_backend: bool = True) -> float:
 def _insert_block(subcircuit, at, block, qubits, clbit_index) -> int:
     """Replace the placeholder at ``at`` with ``block`` acting on ``qubits``.
 
-    A ``measure`` in the block writes classical bit ``clbit_index``. Returns how far
-    the instructions after it moved.
+    The block's qubit ``k`` goes on ``qubits[k]``. A ``measure`` in the block writes
+    classical bit ``clbit_index``. Returns how far the instructions after it moved.
     """
     subcircuit.data.pop(at)
     for subop in reversed(block.data):
@@ -188,7 +306,9 @@ def _insert_block(subcircuit, at, block, qubits, clbit_index) -> int:
             if subop.operation.name == "measure"
             else []
         )
-        subcircuit._data.insert(at, CircuitInstruction(subop.operation, qubits, clbits))
+        targets = [qubits[block.find_bit(qubit).index] for qubit in subop.qubits]
+        instruction = CircuitInstruction(subop.operation, targets, clbits)
+        subcircuit._data.insert(at, instruction)
     return len(block.data) - 1
 
 
@@ -240,6 +360,32 @@ def _insert_2qubit_gate_cut_qpd(
             classical_bit_index += 1
 
     return offset, classical_bit_index
+
+
+def _insert_hadamard_qpd(  # noqa: PLR0913
+    ind,
+    op,
+    subcircuit,
+    offset,
+    qpd,
+    bundle,
+    ancillas,
+    classical_bit_index,
+):
+    """Replace one cut's placeholder by its block on ``(ancilla, data)``.
+
+    The anchor's entry holds one block per cut of each bundle side, in the order of
+    ``bundle.layout``. Each cut takes a classical bit, as a single gate cut does, though
+    only the side's last block writes one.
+    """
+    cut, side = parse_placeholder(op.operation.name)
+    bundle_side = bundle.bundle_side(cut, side)
+    position = bundle.layout[bundle_side].index((cut, side))
+    block = qpd[bundle.anchor][f"op_{bundle_side}"][position]
+    at = ind + offset
+    qubits = [ancillas[cut], subcircuit.data[at].qubits[0]]
+    offset += _insert_block(subcircuit, at, block, qubits, classical_bit_index)
+    return offset, classical_bit_index + 1
 
 
 def _insert_bundle_qpd(  # noqa: PLR0913
