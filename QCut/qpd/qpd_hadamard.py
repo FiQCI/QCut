@@ -26,8 +26,8 @@ import math
 
 import numpy as np
 from qiskit.circuit import Gate, QuantumCircuit
-from qiskit.circuit.library import UnitaryGate
-from qiskit.synthesis import TwoQubitWeylDecomposition
+from qiskit.circuit.library import CZGate
+from qiskit.synthesis import TwoQubitBasisDecomposer, TwoQubitWeylDecomposition
 
 from QCut.errors.qcuterror import QCutError
 from QCut.qpd.qpd_generate import DEFAULT_TOL, _merged_gate, u_from_kak
@@ -91,12 +91,22 @@ def term_count(per_cut: list[list[LocalTerm]]) -> int:
     return math.prod(len(terms) for terms in per_cut) ** 2
 
 
-def _select(on_0: np.ndarray, on_1: np.ndarray, cache: dict) -> Gate | None:
+_TO_CZ = TwoQubitBasisDecomposer(CZGate(), euler_basis="U")
+
+
+def _select(on_0: np.ndarray, on_1: np.ndarray, cache: dict) -> QuantumCircuit:
     """``on_0`` on the data qubit if the ancilla is 0, ``on_1`` if it is 1.
 
     Ancilla first, data second, as every block's qubits are. The two branches are
     ``on_0`` and ``on_1`` exactly, not up to phase, because the phase between them is
     what the Hadamard test reads.
+
+    Both come from one gate's Weyl decomposition, so ``on_0^dagger on_1`` is a Pauli
+    up to a phase and a change of basis, and switching it on is one CZ between
+    single-qubit gates. Written that way, the CZ can go where routing put a stand-in.
+
+    Raises:
+        QCutError: the switch took more than one CZ.
     """
     key = (on_0.round(12).tobytes(), on_1.round(12).tobytes())
     if key not in cache:
@@ -104,7 +114,10 @@ def _select(on_0: np.ndarray, on_1: np.ndarray, cache: dict) -> Gate | None:
         matrix = np.zeros((4, 4), dtype=complex)
         matrix[0::2, 0::2] = on_0
         matrix[1::2, 1::2] = on_1
-        cache[key] = UnitaryGate(matrix, label="select")
+        circuit = _TO_CZ(matrix)
+        if circuit.count_ops().get("cz", 0) > 1:
+            raise QCutError("a Hadamard-test switch needed more than one CZ")
+        cache[key] = circuit
     return cache[key]
 
 
@@ -127,7 +140,7 @@ def _block(
         if opens:
             block.s(0)
     if controlled:
-        block.append(_select(on_0, on_1, cache), [0, 1])
+        block.compose(_select(on_0, on_1, cache), [0, 1], inplace=True)
     else:
         local = _merged_gate(on_0)
         if local is not None:
