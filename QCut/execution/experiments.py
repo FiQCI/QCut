@@ -153,10 +153,43 @@ def _transpiled(circuit: QuantumCircuit, basis, cache: dict) -> QuantumCircuit:
 
 
 def _in_basis(op, basis, cache: dict):
-    """:func:`_transpiled` for one side's operation, or for each of a tuple of them."""
-    if isinstance(op, tuple):
-        return tuple(_transpiled(block, basis, cache) for block in op)
-    return _transpiled(op, basis, cache)
+    """:func:`_transpiled` for one side's operation, or for each of a tuple of them.
+
+    A tuple is cached too, so each group gets the same translated tuple, which is what
+    lets :func:`_build_plan`'s keys tell operations apart by identity.
+    """
+    if not isinstance(op, tuple):
+        return _transpiled(op, basis, cache)
+    hit = cache.get(id(op))
+    if hit is not None and hit[0] is op:
+        return hit[1]
+    translated = tuple(_transpiled(block, basis, cache) for block in op)
+    cache[id(op)] = (op, translated)
+    return translated
+
+
+def _build_plan(placeholder_ops, bundle_of_cut) -> tuple | None:
+    """Which term entries decide a subcircuit's experiment circuit.
+
+    Those are, for each of its placeholders, its bundle's term on the placeholder's
+    side, as ``(anchor, "op_0" or "op_1")`` without repeats. Other cuts do not enter, so
+    groups that differ only elsewhere can share the circuit. None if a placeholder is
+    not recognised, and the subcircuit is then built afresh for every group.
+    """
+    plan: list = []
+    for instruction in placeholder_ops:
+        parsed = parse_placeholder(instruction.operation.name)
+        bundle = None if parsed is None else bundle_of_cut.get(parsed[0])
+        if bundle is None:
+            return None
+        side = next(
+            (b for b, members in enumerate(bundle.layout) if parsed in members),
+            parsed[1],
+        )
+        entry = (bundle.anchor, f"op_{side}")
+        if entry not in plan:
+            plan.append(entry)
+    return tuple(plan)
 
 
 def _build_experiment_circuit(
@@ -452,6 +485,13 @@ def get_experiment_circuits(  # noqa: C901
     group_labels: list[dict] = []
     group_keys: list[tuple] = []
     placeholder_locations = _get_placeholder_locations(subcircuits)
+    # Groups are a product over the cuts, but a subcircuit only sees the cuts touching
+    # it, so most groups can reuse a circuit another group built. It is keyed by the
+    # observable subcircuit and the ids of the operations its plan reads. Every one of
+    # those is held for the whole loop, by the QPD lists or the basis cache, so no id is
+    # reused while the key is in use.
+    plans = [_build_plan(ops, bundle_of_cut) for ops in placeholder_locations]
+    built: dict[tuple, tuple] = {}
     for id_meas_experiment_index, qpd in enumerate(
         qpd_combinations
     ):  # loop through all
@@ -496,13 +536,20 @@ def get_experiment_circuits(  # noqa: C901
         for obs_index, obs_set in enumerate(obs_subcircuits):
             cur_set_circuits = {}
             for id_meas_subcircuit_index, circ in obs_set.items():
-                subcircuit, bits, labels_here = _build_experiment_circuit(
-                    circ,
-                    placeholder_locations[id_meas_subcircuit_index],
-                    qpd,
-                    bundle_of_cut,
-                    placeholders,
-                )
+                ops = placeholder_locations[id_meas_subcircuit_index]
+                plan = plans[id_meas_subcircuit_index]
+                build_key = None
+                hit = None
+                if plan is not None:
+                    build_key = (id(circ), *[id(qpd[a][side]) for a, side in plan])
+                    hit = built.get(build_key)
+                if hit is None:
+                    hit = _build_experiment_circuit(
+                        circ, ops, qpd, bundle_of_cut, placeholders
+                    )
+                    if build_key is not None:
+                        built[build_key] = hit
+                subcircuit, bits, labels_here = hit
                 key = (id_meas_experiment_index, obs_index, id_meas_subcircuit_index)
                 qpd_bits[key] = bits
                 cur_set_circuits[id_meas_subcircuit_index] = subcircuit
