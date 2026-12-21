@@ -80,9 +80,16 @@ def _deduplicate(runnable: list, enabled: bool) -> list[tuple[list, QuantumCircu
         return [([slot], circuit) for slot, circuit in runnable]
 
     cache: dict = {}
+    # Slots share circuit objects wherever building could tell they would be the same,
+    # so each object is fingerprinted once. The slots hold the objects, so ids are safe.
+    fingerprints: dict[int, tuple] = {}
     distinct: dict[tuple, tuple[list, QuantumCircuit]] = {}
     for slot, circuit in runnable:
-        key = (slot[2], circuit_fingerprint(circuit, cache))
+        fingerprint = fingerprints.get(id(circuit))
+        if fingerprint is None:
+            fingerprint = circuit_fingerprint(circuit, cache)
+            fingerprints[id(circuit)] = fingerprint
+        key = (slot[2], fingerprint)
         hit = distinct.get(key)
         if hit is None:
             distinct[key] = ([slot], circuit)
