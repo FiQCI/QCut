@@ -2,6 +2,29 @@
 Changelog
 =========
 
+**Unreleased**
+==============
+
+Gate cutting with ancillas
+--------------------------
+
+- Gate cuts between two subcircuits can share an ancilla qubit on each side, after
+  A. W. Harrow and A. Lowe, PRX Quantum 6, 010316 (2025). Each two-qubit gate costs
+  its optimal :code:`gamma`, and the gates between a pair of subcircuits are cut
+  together. Two CZ gates with other gates between then cost
+  :code:`gamma` 7 over 16 subexperiments rather than 9 over 36, and a generic
+  two-qubit unitary costs its optimum over 16 rather than more over 58.
+- New option :code:`CutOptions.ancilla_gate_cuts`, default :code:`"auto"`: ancillas
+  are used only where they cost strictly less and fit :code:`max_qubits`, so circuits
+  whose cuts are already optimal are cut exactly as before. :code:`True` always uses
+  them, :code:`False` never does.
+- When transpiling for a backend, each cut's block is routed onto the ancilla and the
+  cut's qubit. Through IQM's transpiler a CZ stand-in does the routing, so this works
+  on resonator machines too. Where routing still leaves the two uncoupled, the group
+  falls back to the cuts without ancillas under :code:`"auto"`.
+- See `Gate cutting with ancillas
+  <https://fiqci.fi/QCut/theory/Hadamard_test_derivation.html>`__.
+
 **Version 2.5.0**
 =================
 
