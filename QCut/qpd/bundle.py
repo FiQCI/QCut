@@ -10,8 +10,12 @@ control-side placeholder of every cut and side 1 the target-side one. A bundle o
 is exactly the single-cut case, with one-qubit operations, and takes the original code
 path.
 
-The only joint decomposition here is :mod:`QCut.qpd_joint`, for parallel two-qubit
-rotation gates.
+The joint decompositions are :mod:`QCut.qpd.qpd_joint`, for parallel two-qubit
+rotation gates, :mod:`QCut.qpd.qpd_locc` for communicating wire cuts, and
+:mod:`QCut.qpd.qpd_hadamard`, for any gates between two subcircuits, which needs an
+ancilla on each side. The last is decided when the circuit is split, and recorded in
+the subcircuits as an :data:`ANCILLA_PREFIX` placeholder on the ancilla next to each
+cut's own, so planning again later finds the same groups.
 """
 
 from __future__ import annotations
@@ -22,10 +26,12 @@ from dataclasses import dataclass
 from typing import Callable
 
 from qiskit import QuantumCircuit
-from qiskit.circuit.library import CZGate
+from qiskit.circuit import Gate
+from qiskit.circuit.library import CZGate, SwapGate, iSwapGate
 
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
 from QCut.options import CutOptions
+from QCut.qpd.qpd_hadamard import gamma_hadamard, local_terms
 from QCut.qpd.qpd_joint import (
     gamma_joint,
     gamma_separate,
@@ -38,6 +44,11 @@ logger: logging.Logger = logging.getLogger(__name__)
 #: Placeholder side indices. Side 0 holds the ``_c_`` and ``Meas`` placeholders, side 1
 #: the ``_t_`` and ``Init`` ones.
 SIDE_0, SIDE_1 = 0, 1
+
+#: Name prefix of the placeholder that ties a gate cut to its side's ancilla. It is
+#: followed by the cut index, and matches none of the patterns the other placeholders
+#: are recognised by.
+ANCILLA_PREFIX: str = "HT_"
 
 
 @dataclass(frozen=True)
@@ -121,6 +132,22 @@ def locate_placeholders(
             if parsed is None:
                 continue
             found[parsed] = Placeholder(
+                sub_index, index, subcircuit.find_bit(instruction.qubits[0]).index
+            )
+    return found
+
+
+def locate_ancillas(
+    subcircuits: list[QuantumCircuit],
+) -> dict[tuple[int, int], Placeholder]:
+    """Map ``(cut index, subcircuit)`` to that cut's ancilla placeholder there."""
+    found: dict[tuple[int, int], Placeholder] = {}
+    for sub_index, subcircuit in enumerate(subcircuits):
+        for index, instruction in enumerate(subcircuit.data):
+            name = instruction.operation.name
+            if not name.startswith(ANCILLA_PREFIX):
+                continue
+            found[(int(name[len(ANCILLA_PREFIX) :]), sub_index)] = Placeholder(
                 sub_index, index, subcircuit.find_bit(instruction.qubits[0]).index
             )
     return found
@@ -216,6 +243,24 @@ def joint_gate(location: CutLocation):
     if location.gate_name == "cz":
         return CZGate()
     return None
+
+
+_NAMED_GATES = {"cz": CZGate, "swap": SwapGate, "iswap": iSwapGate}
+
+
+def hadamard_gate(location) -> Gate | None:
+    """Return the bound gate an ancilla cut would decompose, or None if there is none.
+
+    A gate with unbound parameters has no decomposition yet, so it is not grouped.
+    """
+    if not isinstance(location, CutLocation):
+        return None
+    gate = location.gate
+    if gate is None and location.gate_name in _NAMED_GATES:
+        gate = _NAMED_GATES[location.gate_name]()
+    if gate is None or gate.num_qubits != 2 or gate.is_parameterized():
+        return None
+    return gate
 
 
 def _would_cycle(edges: set[tuple[int, int]], new: tuple[int, int]) -> bool:
@@ -378,19 +423,28 @@ def plan_bundles(
             block that is too wide becomes narrower blocks rather than none.
 
     Returns:
-        One :class:`Bundle` per group, of kind ``"joint_rotation"`` for parallel
-        rotation gates, ``"cc_wire"`` for wire cuts that exchange their measured
-        outcome, and ``"single"`` for everything else.
+        One :class:`Bundle` per group, of kind ``"hadamard"`` for gate cuts sharing an
+        ancilla, ``"joint_rotation"`` for parallel rotation gates, ``"cc_wire"`` for
+        wire cuts that exchange their measured outcome, and ``"single"`` for everything
+        else.
     """
     placeholders = locate_placeholders(subcircuits)
     bundled: dict[int, Bundle] = {}
+
+    # Already decided at the split, so neither the options nor the veto apply: the
+    # ancillas are part of the subcircuits.
+    for bundle in _hadamard_bundles(cut_locations, subcircuits, placeholders):
+        for index in bundle.cuts:
+            bundled[index] = bundle
 
     if options.joint_rotation_cuts:
         for pair, members in _candidate_groups(
             cut_locations, placeholders, CutLocation, ordered=False
         ).items():
             eligible = [
-                index for index in members if is_joint_eligible(cut_locations[index])
+                index
+                for index in members
+                if index not in bundled and is_joint_eligible(cut_locations[index])
             ]
             for group, place in _form_groups(
                 eligible,
@@ -417,6 +471,44 @@ def plan_bundles(
 
     if announce:
         _log_savings(bundles, cut_locations)
+    return bundles
+
+
+def _hadamard_layout(
+    group: list[int],
+    placeholders: dict[tuple[int, int], Placeholder],
+    pair: tuple[int, int],
+) -> tuple[tuple[tuple[int, int], ...], ...]:
+    """:func:`_layout` with each side in circuit order.
+
+    The first cut on a side opens its Hadamard test and the last closes it, so the
+    order is part of the decomposition.
+    """
+    return tuple(
+        tuple(sorted(side, key=lambda member: placeholders[member].index))
+        for side in _layout(group, placeholders, pair)
+    )
+
+
+def _hadamard_bundles(
+    cut_locations: list,
+    subcircuits: list[QuantumCircuit],
+    placeholders: dict[tuple[int, int], Placeholder],
+) -> list[Bundle]:
+    """The groups the ancilla placeholders in ``subcircuits`` record."""
+    ancillas = locate_ancillas(subcircuits)
+    if not ancillas:
+        return []
+    marked = {cut for cut, _ in ancillas}
+    candidates = _candidate_groups(
+        cut_locations, placeholders, CutLocation, ordered=False
+    )
+    bundles = []
+    for pair, members in sorted(candidates.items()):
+        group = [index for index in members if index in marked]
+        if group:
+            layout = _hadamard_layout(group, placeholders, pair)
+            bundles.append(Bundle(tuple(group), "hadamard", layout))
     return bundles
 
 
@@ -496,7 +588,19 @@ def _log_savings(bundles: list[Bundle], cut_locations: list) -> None:
     def wire_costs(bundle: Bundle) -> tuple[float, float]:
         return gamma_locc(bundle.size), gamma_local(bundle.size)
 
+    def hadamard_costs(bundle: Bundle) -> tuple[float, float]:
+        per_cut = [local_terms(hadamard_gate(cut_locations[i])) for i in bundle.cuts]
+        return gamma_hadamard(per_cut), math.prod(
+            gamma_hadamard([terms]) for terms in per_cut
+        )
+
     for kind, costs, message in (
+        (
+            "hadamard",
+            hadamard_costs,
+            "Cut %d gate(s) with ancillas in %d group(s), gamma %.4f against %.4f "
+            "with an ancilla pair per gate.",
+        ),
         (
             "joint_rotation",
             joint_costs,
