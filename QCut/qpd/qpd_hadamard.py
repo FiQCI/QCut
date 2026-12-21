@@ -171,21 +171,40 @@ def hadamard_qpd(
     """
     cache: dict = {}
     indices = list(itertools.product(*(range(len(terms)) for terms in per_cut)))
-    weights = [
-        math.prod(per_cut[cut][index][0] for cut, index in enumerate(choice))
-        for choice in indices
-    ]
+    terms = [hadamard_term(per_cut, sides, (i, i, None), cache) for i in indices]
+    for left, right in itertools.combinations(indices, 2):
+        for g in (0, 1):
+            terms.append(hadamard_term(per_cut, sides, (left, right, g), cache))
+    return terms
 
-    def side_blocks(b: int, left, right, g: int | None) -> tuple[QuantumCircuit, ...]:
-        members = sides[b]
+
+#: Names one term of :func:`hadamard_qpd`: ``(i, j, g)``, with ``i`` and ``j`` one
+#: :func:`local_terms` index per cut, ``i < j``, and ``g`` the Hadamard-test setting.
+#: The ``i == j`` terms have ``g = None``.
+TermKey = tuple[tuple[int, ...], tuple[int, ...], "int | None"]
+
+
+def hadamard_term(
+    per_cut: list[list[LocalTerm]],
+    sides: tuple[tuple[tuple[int, int], ...], ...],
+    key: TermKey,
+    cache: dict,
+) -> dict:
+    """Build the term of :func:`hadamard_qpd` named by ``key``.
+
+    ``cache`` holds the synthesised switches between calls.
+    """
+    left, right, g = key
+    weight_left = math.prod(per_cut[cut][i][0] for cut, i in enumerate(left))
+    weight_right = math.prod(per_cut[cut][j][0] for cut, j in enumerate(right))
+
+    def side_blocks(members) -> tuple[QuantumCircuit, ...]:
         blocks = []
         for position, (cut, operator) in enumerate(members):
-            on_0 = per_cut[cut][left[cut]][1 + operator]
-            on_1 = per_cut[cut][right[cut]][1 + operator]
             blocks.append(
                 _block(
-                    on_0,
-                    on_1,
+                    per_cut[cut][left[cut]][1 + operator],
+                    per_cut[cut][right[cut]][1 + operator],
                     controlled=g is not None and left[cut] != right[cut],
                     opens=g if position == 0 else None,
                     closes=g is not None and position == len(members) - 1,
@@ -194,23 +213,54 @@ def hadamard_qpd(
             )
         return tuple(blocks)
 
-    terms = []
-    for index, choice in enumerate(indices):
-        terms.append(
-            {
-                "op_0": side_blocks(0, choice, choice, None),
-                "op_1": side_blocks(1, choice, choice, None),
-                "c": weights[index] ** 2,
-            }
+    if g is None:
+        c = weight_left**2
+    else:
+        c = (-1) ** g * 2 * weight_left * weight_right
+    return {"op_0": side_blocks(sides[0]), "op_1": side_blocks(sides[1]), "c": c}
+
+
+def sample_hadamard_terms(
+    per_cut: list[list[LocalTerm]], size: int, rng: np.random.Generator
+) -> list[TermKey]:
+    """Draw ``size`` terms of :func:`hadamard_qpd` with probability proportional to |c|.
+
+    Nothing is built, so the group can be far larger than its term list could be. The
+    weights are products over the cuts, so each index is drawn cut by cut. A term with
+    ``i == j`` has weight :math:`c_i^2`, and one with ``i < j`` has :math:`2 c_i c_j`
+    for each of the two settings. So with probability
+    :math:`2(\\lVert c \\rVert_1^2 - \\lVert c \\rVert_2^2) / \\phi` a draw takes two
+    independent indices with weights :math:`c`, redrawn while equal, and a random
+    setting. Otherwise it takes one index with weights :math:`c^2`. With the redraws,
+    a draw takes at most two pairs on average.
+    """
+    weights = [np.array([c for c, _, _ in terms]) for terms in per_cut]
+    l1 = math.prod(float(w.sum()) for w in weights)
+    l2 = math.prod(float((w * w).sum()) for w in weights)
+    if all(len(w) == 1 for w in weights):
+        pairs = np.zeros(size, dtype=bool)
+    else:
+        pairs = rng.random(size) < 2 * (l1**2 - l2) / (2 * l1**2 - l2)
+
+    def indices(p: list[np.ndarray], count: int) -> np.ndarray:
+        return np.column_stack(
+            [rng.choice(len(w), size=count, p=w / w.sum()) for w in p]
         )
-    for first, second in itertools.combinations(range(len(indices)), 2):
-        for g in (0, 1):
-            left, right = indices[first], indices[second]
-            terms.append(
-                {
-                    "op_0": side_blocks(0, left, right, g),
-                    "op_1": side_blocks(1, left, right, g),
-                    "c": (-1) ** g * 2 * weights[first] * weights[second],
-                }
-            )
-    return terms
+
+    keys: list = [None] * size
+    diagonal = np.flatnonzero(~pairs)
+    for at, i in zip(diagonal, indices([w * w for w in weights], len(diagonal))):
+        keys[at] = (tuple(i.tolist()), tuple(i.tolist()), None)
+
+    wanted = np.flatnonzero(pairs)
+    found: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+    while len(found) < len(wanted):
+        count = len(wanted) - len(found)
+        lefts, rights = indices(weights, count), indices(weights, count)
+        for i, j in zip(lefts, rights):
+            i, j = tuple(i.tolist()), tuple(j.tolist())
+            if i != j:
+                found.append((min(i, j), max(i, j)))
+    for at, (i, j), g in zip(wanted, found, rng.integers(2, size=len(wanted))):
+        keys[at] = (i, j, int(g))
+    return keys
