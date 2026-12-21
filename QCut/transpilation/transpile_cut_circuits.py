@@ -17,11 +17,20 @@ from QCut.model.cutcircuit import CutCircuit, CutExperiment
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
 from QCut.qpd.bundle import (
     ANCILLA_PREFIX,
+    STAND_IN,
+    STAND_IN_ANCILLA,
+    STAND_IN_DATA,
     locate_ancillas,
     locate_placeholders,
     plan_bundles,
 )
 from QCut.transpilation.move_routing import move_route
+from QCut.transpilation.stand_ins import (
+    add_stand_ins,
+    claim_stand_ins,
+    fence_names,
+    stand_in_cuts,
+)
 from QCut.utils.backend import is_resonator_backend
 from QCut.utils.circuit import (
     MarkerSpan,
@@ -126,9 +135,10 @@ def _check_ancillas(subcircuits, backend, options) -> list[QuantumCircuit]:
 
     An ancilla's blocks go in after transpiling, so they only run where the device
     couples the ancilla to each cut's qubit. Routing them as one marker per cut makes
-    that so on the plain qiskit path, but not when that falls back, nor through IQM's
-    transpiler or on a resonator machine. A dropped group's cuts are decomposed without
-    ancillas instead, and its ancillas stay idle.
+    that so on the plain qiskit path, and a CZ stand-in per cut does through IQM's
+    transpiler, resonator machines included, but neither holds when routing falls back.
+    A dropped group's cuts are decomposed without ancillas instead, and its ancillas
+    stay idle.
 
     Raises:
         QCutError: a group would be dropped but ``ancilla_gate_cuts`` is True.
@@ -144,8 +154,11 @@ def _check_ancillas(subcircuits, backend, options) -> list[QuantumCircuit]:
     def pair_of(cut: int) -> frozenset[int]:
         return frozenset(placeholders[(cut, side)].subcircuit for side in (0, 1))
 
+    stand_ins = stand_in_cuts(subcircuits)
     stranded = set()
     for (cut, sub), ancilla in ancillas.items():
+        if (cut, sub) in stand_ins:
+            continue
         data = next(
             placeholders[(cut, side)]
             for side in (0, 1)
@@ -160,16 +173,27 @@ def _check_ancillas(subcircuits, backend, options) -> list[QuantumCircuit]:
     if options.ancilla_gate_cuts is True:
         raise QCutError(
             f"the ancillas of cuts {dropped} did not end up next to the qubits they "
-            "control on this backend. Transpile with use_iqm_transpiler=False, or "
-            "transpile the experiment circuits instead, or set "
-            "ancilla_gate_cuts='auto' to cut them without ancillas."
+            "control on this backend. Transpile the experiment circuits instead, or "
+            "set ancilla_gate_cuts='auto' to cut them without ancillas."
         )
     logger.info(
         "Cutting %s without ancillas, since the backend does not couple their "
         "ancillas to the qubits they control.",
         dropped,
     )
-    names = {f"{ANCILLA_PREFIX}{cut}" for cut in dropped}
+    # Removing a stand-in removes a CZ that was never part of the circuit.
+    return _without(
+        subcircuits,
+        {
+            f"{prefix}{cut}"
+            for cut in dropped
+            for prefix in (ANCILLA_PREFIX, STAND_IN_ANCILLA, STAND_IN_DATA, STAND_IN)
+        },
+    )
+
+
+def _without(subcircuits: list[QuantumCircuit], names: set[str]) -> list:
+    """Copies of ``subcircuits`` without the instructions called one of ``names``."""
     out = []
     for subcircuit in subcircuits:
         kept = subcircuit.copy()
@@ -476,8 +500,12 @@ def transpile_subcircuits(
             options.pop("perform_move_routing", is_resonator_backend(backend))
         )
 
-        def route(subcircuit):
+        fences = fence_names(cut_circuit.subcircuits)
+
+        def route(subcircuit, stand_ins):
             marked = markers_to_barriers(subcircuit, marker_names)
+            if stand_ins:
+                marked = add_stand_ins(subcircuit, marked)
             if move_routing:
                 return move_route(marked, backend, iqm_transpile, **options)
             # Explicitly off, not merely absent: this transpiler defaults it on, and
@@ -488,10 +516,19 @@ def transpile_subcircuits(
                 subcircuit.num_qubits,
             )
 
-        transpiled = [
-            barriers_to_markers(route(subcircuit), marker_names)
-            for subcircuit in cut_circuit.subcircuits
-        ]
+        def translate(subcircuit):
+            routed = claim_stand_ins(
+                barriers_to_markers(route(subcircuit, True), marker_names | fences)
+            )
+            if routed is not None:
+                return routed
+            logger.debug(
+                "routing did not keep a CZ stand-in recognisable, so routing again "
+                "without them"
+            )
+            return barriers_to_markers(route(subcircuit, False), marker_names)
+
+        transpiled = [translate(subcircuit) for subcircuit in cut_circuit.subcircuits]
         transpiled = _check_ancillas(transpiled, backend, cut_circuit.options)
         return cut_circuit._replace(subcircuits=transpiled, backend=backend)
 
