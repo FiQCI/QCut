@@ -9,18 +9,19 @@ of pieces while the distinct count grows linearly.
 import numpy as np
 import pytest
 from qiskit import ClassicalRegister, QuantumCircuit
-from qiskit.circuit import Gate, QuantumRegister
-from qiskit.circuit.library import CXGate, CZGate, UnitaryGate
+from qiskit.circuit import Gate, Parameter, QuantumRegister
+from qiskit.circuit.library import CXGate, CZGate, RZZGate, UnitaryGate
 from qiskit.providers.fake_provider import GenericBackendV2
 from qiskit.quantum_info import Pauli, Statevector, random_unitary
 from qiskit_aer import AerSimulator
 from qiskit_aer.primitives import SamplerV2
 
 import QCut as ck
-from QCut import CutOptions, cutGate
-from QCut.execution import dispatch
+from QCut import CutOptions, cut, cutGate
+from QCut.execution import dispatch, experiments
 from QCut.execution.submit import _runnable
 from QCut.job.handle import _result
+from QCut.transpilation import transpile_cut_circuits
 from QCut.utils.circuit import circuit_fingerprint
 
 #: Shot noise on the reconstructed values, in line with the rest of the suite.
@@ -424,3 +425,174 @@ def test_the_symmetric_circuit_still_reproduces_the_uncut_one():
     )
     values = np.array(ck.estimate_expectation_values(results))
     assert np.abs(values - exact).max() < TOLERANCE, f"{values} against {exact}"
+
+
+# --------------------------------------------------------------------------- #
+# Sharing circuits while building them
+# --------------------------------------------------------------------------- #
+
+
+def _cz_chain() -> QuantumCircuit:
+    """Three two-qubit pieces in a row, two CZ gates across each boundary, so each
+    boundary is one ancilla group and the groups multiply."""
+    circuit = QuantumCircuit(6)
+    for qubit in range(6):
+        circuit.ry(0.3 + 0.37 * qubit, qubit)
+    for _ in range(2):
+        for left in (1, 3):
+            circuit.append(**cutGate(CZGate(), left, left + 1))
+        for qubit in range(6):
+            circuit.rx(0.4 + 0.1 * qubit, qubit)
+    return circuit
+
+
+def _parallel_rzz() -> QuantumCircuit:
+    circuit = QuantumCircuit(4)
+    for qubit in range(4):
+        circuit.ry(0.3 + 0.2 * qubit, qubit)
+    circuit.rzz(0.4, 0, 1)
+    circuit.rzz(0.4, 2, 3)
+    circuit.append(**cutGate(RZZGate(0.5), 0, 2))
+    circuit.append(**cutGate(RZZGate(0.7), 1, 3))
+    return circuit
+
+
+def _wire_chain() -> QuantumCircuit:
+    """Four pieces in a row, one wire cut between neighbours."""
+    circuit = QuantumCircuit(5)
+    for qubit in range(5):
+        circuit.ry(0.3 + 0.2 * qubit, qubit)
+    for qubit in range(4):
+        circuit.cx(qubit, qubit + 1)
+        if qubit < 3:
+            circuit.append(cut(), [qubit + 1])
+    return circuit
+
+
+def _parallel_wires() -> QuantumCircuit:
+    circuit = QuantumCircuit(5)
+    circuit.h(0)
+    for qubit in (1, 2, 3):
+        circuit.cx(0, qubit)
+        circuit.rx(0.3 * qubit, qubit)
+    for qubit in (1, 2, 3):
+        circuit.append(cut(), [qubit])
+    for qubit in (1, 2, 3):
+        circuit.cx(qubit, 4)
+    return circuit
+
+
+GATES = CutOptions(consolidate="never", expansion="exact")
+BUILD_CASES = {
+    "single gate cuts": (_chain, OPTIONS),
+    "ancilla groups": (_cz_chain, GATES),
+    "sampled ancilla groups": (
+        _cz_chain,
+        GATES.replace(expansion="sample", num_samples=300, seed=3),
+    ),
+    "joint rotations": (_parallel_rzz, GATES),
+    "wire cuts": (_wire_chain, OPTIONS),
+    "communicating wire cuts": (_parallel_wires, CutOptions(expansion="exact")),
+}
+
+
+def _slots(experiment):
+    return [
+        [{sub: circuit_fingerprint(c) for sub, c in setting.items()} for setting in g]
+        for g in experiment.experiments
+    ]
+
+
+def _objects(experiment) -> int:
+    return len(
+        {id(c) for group in experiment.experiments for s in group for c in s.values()}
+    )
+
+
+@pytest.mark.parametrize("transpiled", [False, True], ids=["logical", "transpiled"])
+@pytest.mark.parametrize("case", sorted(BUILD_CASES))
+def test_a_shared_build_is_what_a_fresh_build_gives(monkeypatch, case, transpiled):
+    make, options = BUILD_CASES[case]
+    circuit = make()
+    observables = ["Z" * circuit.num_qubits, "X" * circuit.num_qubits]
+
+    def build():
+        cut_circuit = ck.get_locations_and_subcircuits(circuit.copy(), options=options)
+        if transpiled:
+            cut_circuit = ck.transpile_subcircuits(
+                cut_circuit,
+                GenericBackendV2(circuit.num_qubits + 4, seed=3),
+                transpile_options={"seed_transpiler": 11},
+            )
+        return ck.get_experiment_circuits(cut_circuit, observables)
+
+    shared = build()
+    with monkeypatch.context() as patch:
+        patch.setattr(experiments, "_build_plan", lambda *_args: None)
+        fresh = build()
+
+    assert _objects(shared) <= _objects(fresh)
+    assert _slots(shared) == _slots(fresh)
+    assert shared.qpd_bits == fresh.qpd_bits
+    assert list(shared.coefficients) == list(fresh.coefficients)
+    if fresh.plan is not None:
+        assert shared.plan.label_clbits == fresh.plan.label_clbits
+
+
+def test_each_subcircuit_is_built_once_per_term_of_its_own_cuts():
+    """Wire cuts give every term its own operations, so building already leaves
+    nothing for the fingerprints to merge, however the groups multiply."""
+    experiment = ck.get_experiment_circuits(
+        ck.get_locations_and_subcircuits(_wire_chain(), options=OPTIONS),
+        ["ZZZZZ", "XXXXX"],
+    )
+    slots = [c for group in experiment.experiments for s in group for c in s.values()]
+    cache: dict = {}
+    distinct = {
+        (sub, circuit_fingerprint(c, cache))
+        for group in experiment.experiments
+        for setting in group
+        for sub, c in setting.items()
+    }
+    assert len(slots) == 8**3 * 2 * 4
+    assert _objects(experiment) == len(distinct) == 116
+
+
+def test_transpiling_an_experiment_keeps_its_circuits_shared(monkeypatch):
+    experiment = _experiment(_chain(), CHAIN_OBSERVABLES)
+    seen = []
+    original = transpile_cut_circuits.transpile_circuits
+
+    def counted(circuits, *args, **kwargs):
+        seen.append(len(circuits))
+        return original(circuits, *args, **kwargs)
+
+    monkeypatch.setattr(transpile_cut_circuits, "transpile_circuits", counted)
+    transpiled = ck.transpile_experiments(experiment, GenericBackendV2(6, seed=3))
+    assert seen == [_objects(experiment)]
+    assert _objects(transpiled) == _objects(experiment)
+
+
+@pytest.mark.parametrize("inplace", [False, True])
+def test_assigning_parameters_keeps_the_circuits_shared(inplace):
+    theta = Parameter("theta")
+    circuit = _chain()
+    circuit.rx(theta, 0)
+    circuit.rx(theta, 5)
+    experiment = _experiment(circuit, CHAIN_OBSERVABLES)
+    before = _objects(experiment)
+
+    def bind(c):
+        return c.assign_parameters({theta: 0.3}, strict=False)
+
+    expected = [
+        [{sub: bind(c) for sub, c in s.items()} for s in g]
+        for g in experiment.experiments
+    ]
+    assigned = experiment.assign_parameters({theta: 0.3}, inplace=inplace)
+    assigned = experiment if inplace else assigned
+    assert _objects(assigned) == before
+    assert _slots(assigned) == [
+        [{sub: circuit_fingerprint(c) for sub, c in s.items()} for s in g]
+        for g in expected
+    ]
