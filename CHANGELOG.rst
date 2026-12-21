@@ -2,8 +2,8 @@
 Changelog
 =========
 
-**Unreleased**
-==============
+**Version 2.6.0**
+=================
 
 Gate cutting with ancillas
 --------------------------
