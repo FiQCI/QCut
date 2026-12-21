@@ -30,9 +30,9 @@ from QCut.qpd.qpd_operations import (
     _insert_hadamard_qpd,
     _insert_wire_cut_qpd,
     _mark_of,
+    bundle_term_count,
     coupling_filter,
     get_qpd_combinations,
-    qpd_for_bundle,
     sample_qpd_combinations,
 )
 from QCut.transpilation.basis_transform import (
@@ -398,8 +398,8 @@ def get_experiment_circuits(  # noqa: C901
 
     # Enumerating every combination costs the product of the per-bundle term counts, so
     # past a threshold the decomposition is sampled instead. Both paths must agree with
-    # qpd_for_bundle on the term counts, or the coefficients and the combinations would
-    # not line up.
+    # bundle_term_count on the term counts, or the coefficients and the combinations
+    # would not line up.
     options = cut_circuit.options
     # A bundle wider than one cut has two-qubit gates in its terms, and those go in
     # after transpilation, so they are only runnable where the device couples the wires
@@ -417,7 +417,7 @@ def get_experiment_circuits(  # noqa: C901
     placeholders = locate_placeholders(subcircuits)
     exact_groups = 1
     for bundle in bundles:
-        exact_groups *= len(qpd_for_bundle(bundle, cut_circuit.cut_locations))
+        exact_groups *= bundle_term_count(bundle, cut_circuit.cut_locations)
 
     if options.should_sample(exact_groups):
         if options.seed is None:
