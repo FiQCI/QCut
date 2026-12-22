@@ -213,6 +213,9 @@ def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set
     unsupported orientation is a transpiler error rather than something it can fix.
 
     Without a coupling map every pair is coupled, so the marker is declared global.
+
+    An ``Instruction`` rather than a ``Gate``: qiskit 2.5's two-qubit peephole pass
+    takes the matrix of every two-qubit block of gates, and a marker has none.
     """
     loci = None
     if coupling_map is not None:
@@ -222,7 +225,7 @@ def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set
             loci[(second, first)] = None
     for name, group in members.items():
         target.add_instruction(
-            Gate(num_qubits=len(group), name=name, params=[], label=name),
+            Instruction(name, len(group), 0, [], label=name),
             loci,
             name=name,
         )
