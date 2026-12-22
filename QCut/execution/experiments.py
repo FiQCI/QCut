@@ -179,7 +179,9 @@ def _build_plan(placeholder_ops, bundle_of_cut) -> tuple | None:
     plan: list = []
     for instruction in placeholder_ops:
         parsed = parse_placeholder(instruction.operation.name)
-        bundle = None if parsed is None else bundle_of_cut.get(parsed[0])
+        if parsed is None:
+            return None
+        bundle = bundle_of_cut.get(parsed[0])
         if bundle is None:
             return None
         side = next(

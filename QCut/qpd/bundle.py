@@ -29,6 +29,7 @@ from qiskit import QuantumCircuit
 from qiskit.circuit import Gate
 from qiskit.circuit.library import CZGate, SwapGate, iSwapGate
 
+from QCut.errors.qcuterror import QCutError
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
 from QCut.options import CutOptions
 from QCut.qpd.qpd_hadamard import gamma_hadamard, local_terms
@@ -268,6 +269,21 @@ def hadamard_gate(location) -> Gate | None:
     if gate is None or gate.num_qubits != 2 or gate.is_parameterized():
         return None
     return gate
+
+
+def hadamard_gates(bundle: Bundle, cut_locations: list) -> list[Gate]:
+    """Return the gates of an ancilla group, raising if any has none to decompose."""
+    gates = []
+    for cut in bundle.cuts:
+        gate = hadamard_gate(cut_locations[cut])
+        if gate is None:
+            raise QCutError(
+                f"cuts {bundle.cuts} share an ancilla but not all of them have a bound "
+                "two-qubit gate. Bind the circuit's parameters before generating the "
+                "experiment circuits."
+            )
+        gates.append(gate)
+    return gates
 
 
 def _would_cycle(edges: set[tuple[int, int]], new: tuple[int, int]) -> bool:
@@ -596,7 +612,7 @@ def _log_savings(bundles: list[Bundle], cut_locations: list) -> None:
         return gamma_locc(bundle.size), gamma_local(bundle.size)
 
     def hadamard_costs(bundle: Bundle) -> tuple[float, float]:
-        per_cut = [local_terms(hadamard_gate(cut_locations[i])) for i in bundle.cuts]
+        per_cut = [local_terms(gate) for gate in hadamard_gates(bundle, cut_locations)]
         return gamma_hadamard(per_cut), math.prod(
             gamma_hadamard([terms]) for terms in per_cut
         )

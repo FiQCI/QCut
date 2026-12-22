@@ -30,6 +30,7 @@ from QCut.qpd.bundle import (
     _candidate_groups,
     flatten_term,
     hadamard_gate,
+    hadamard_gates,
     joint_gate,
     locate_placeholders,
     parse_placeholder,
@@ -133,20 +134,9 @@ _HADAMARD_CACHE: dict[tuple, list[dict]] = {}
 _HADAMARD_CACHE_SIZE: int = 64
 
 
-def _hadamard_gates(bundle: Bundle, cut_locations: list) -> list:
-    gates = [hadamard_gate(cut_locations[cut]) for cut in bundle.cuts]
-    if any(gate is None for gate in gates):
-        raise QCutError(
-            f"cuts {bundle.cuts} share an ancilla but not all of them have a bound "
-            "two-qubit gate. Bind the circuit's parameters before generating the "
-            "experiment circuits."
-        )
-    return gates
-
-
 def _hadamard_parts(bundle: Bundle, cut_locations: list) -> tuple[list, tuple, tuple]:
     """Return a group's ``(per_cut, sides, cache key)`` for :mod:`qpd_hadamard`."""
-    gates = _hadamard_gates(bundle, cut_locations)
+    gates = hadamard_gates(bundle, cut_locations)
     position = {cut: index for index, cut in enumerate(bundle.cuts)}
     sides = tuple(
         tuple((position[cut], side) for cut, side in members)
@@ -264,7 +254,7 @@ def bundle_gamma(bundle: Bundle, cut_locations: list) -> float:
     if bundle.kind == "cc_wire":
         return gamma_locc(bundle.size)
     if bundle.kind == "hadamard":
-        gates = _hadamard_gates(bundle, cut_locations)
+        gates = hadamard_gates(bundle, cut_locations)
         return gamma_hadamard([local_terms(gate) for gate in gates])
     if bundle.size > 1:
         thetas = [
@@ -398,14 +388,13 @@ class HadamardMarks:
 
     @classmethod
     def scan(cls, subcircuit: QuantumCircuit, placeholder_ops: list) -> HadamardMarks:
-        instructions = [
-            instruction
-            for instruction in subcircuit.data
-            if _mark_of(instruction.operation.name) is not None
-        ]
-        ancillas, stand_ins = {}, set()
-        for instruction in instructions:
-            prefix, cut = _mark_of(instruction.operation.name)
+        instructions, ancillas, stand_ins = [], {}, set()
+        for instruction in subcircuit.data:
+            mark = _mark_of(instruction.operation.name)
+            if mark is None:
+                continue
+            instructions.append(instruction)
+            prefix, cut = mark
             if prefix == ANCILLA_PREFIX:
                 ancillas[cut] = instruction.qubits[0]
             elif prefix == STAND_IN:
@@ -484,7 +473,12 @@ def _insert_hadamard_qpd(  # noqa: PLR0913
     """
     name = op.operation.name
     mark = _mark_of(name)
-    prefix, cut = mark if mark is not None else (None, parse_placeholder(name)[0])
+    if mark is not None:
+        prefix, cut = mark
+    else:
+        parsed = parse_placeholder(name)
+        assert parsed is not None, f"{name} is neither an ancilla marker nor a cut"
+        prefix, cut = None, parsed[0]
     bundle_side = bundle.bundle_side(cut, marks.sides[cut])
     position = bundle.layout[bundle_side].index((cut, marks.sides[cut]))
     block = qpd[bundle.anchor][f"op_{bundle_side}"][position]
