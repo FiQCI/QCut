@@ -43,6 +43,8 @@ Fixes
   fewer shots than requested no longer pulls the estimate towards zero, and its
   standard errors account for the shots it kept.
 - Assigning :code:`QCut.DEFAULT_OPTIONS` now correctly changes the defaults.
+- On qiskit 2.5, operations spanning several cuts are routed as one block again, instead
+  of falling back to separate cuts
 
 **Version 2.5.0**
 =================
