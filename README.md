@@ -99,16 +99,33 @@ See [Primitives](https://fiqci.fi/QCut/Primitives.html).
 # Why QCut
 
 Where one of QCut's joint decompositions applies, the same cuts cost less than with IBM's
-[qiskit-addon-cutting](https://github.com/Qiskit/qiskit-addon-cutting):
+[qiskit-addon-cutting](https://github.com/Qiskit/qiskit-addon-cutting), and QCut runs
+fewer circuits for them, since it also merges the ones that come out identical:
 
 | | QCut | addon |
 | --- | --- | --- |
-| three wires cut at the same point | γ 15, 240 subexperiments | γ 64, 1024 |
-| three rotations crossing one split | γ 7.16, 264 subexperiments | γ 10.5, 432 |
-| an `rzz` and an `rxx` on each of three crossing pairs | γ 115 | γ 203 |
+| three wires cut at the same point | γ 15, 81 circuits | γ 64, 1024 circuits |
+| three rotations crossing one split | γ 7.16, 184 circuits | γ 10.5, 432 circuits |
+| an `rzz` and an `rxx` on each of three crossing pairs | γ 115, 21296 circuits | γ 203, 93312 circuits |
 
-Where none applies the two agree exactly. [`benchmarks/QCutVsAddon.ipynb`](./benchmarks/QCutVsAddon.ipynb)
-has the comparison, run with `uv sync --group benchmark`.
+Where none applies, as on a QAOA layer, gamma is the same and QCut still runs fewer
+circuits.
+
+BSC's [qdislib](https://github.com/bsc-wdc/qdislib) has the same ancilla gate cut as
+QCut. Both reach the same gamma with it, and QCut runs about half the circuits:
+
+| | QCut | qdislib |
+| --- | --- | --- |
+| four CNOTs between two pieces | γ 31, 512 circuits | γ 31, 992 circuits |
+| a QAOA layer on 8 nodes | γ 50.3, 5011 circuits | γ 50.3, 16256 circuits |
+| a chain of four pieces, two CZ gates across each boundary | γ 37.5, 1012 circuits | γ 343, 1624 circuits |
+
+On the chain QCut first merges each boundary's two CZ gates into one gate, which cuts
+for less than the two do together.
+
+[`benchmarks/QCutVsAddon.ipynb`](./benchmarks/QCutVsAddon.ipynb) and
+[`benchmarks/QCutVsQdislib.ipynb`](./benchmarks/QCutVsQdislib.ipynb) have the
+comparisons, run with `uv sync --group benchmark` and `uv sync --group benchmark-qdislib`.
 
 # Documentation
 
