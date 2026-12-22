@@ -452,7 +452,12 @@ def _term_standard_error(results: RawResult) -> float:
     """The bound :func:`estimate_standard_errors` gives one Pauli term."""
     experiment = results.experiment
     coefficients = np.asarray(experiment.coefficients, dtype=float)
-    variance = np.sum(coefficients**2) / results._shots
+    # A circuit that came back with fewer shots carries less information, and the
+    # bound takes the worst of them.
+    shots = results._shots * results._returned_fraction()
+    if not shots:
+        return float("inf")
+    variance = np.sum(coefficients**2) / shots
     if experiment.sampled:
         variance += np.sum(np.abs(coefficients)) ** 2 / experiment.num_draws
     return float(np.sqrt(variance))
@@ -473,7 +478,8 @@ def estimate_standard_errors(results: RawResult) -> np.ndarray:
     decomposition was sampled, :math:`D` being the number of draws. This is the
     stratified-sampling variance with each group's variance taken at its largest, see
     arXiv:2602.11245. An observable :math:`\sum_j a_j P_j` gets
-    :math:`\sum_j |a_j|` times that.
+    :math:`\sum_j |a_j|` times that. Where a backend returned fewer shots than were
+    submitted, :math:`n` is reduced by the smallest share any circuit got back.
 
     It covers sampling error only, not device noise or bias.
 

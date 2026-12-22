@@ -70,6 +70,13 @@ class CircuitResult:
             return counts
         return {key: value * scale for key, value in counts.items()}
 
+    def _returned_fraction(self) -> float:
+        """The share of the submitted shots that came back, 1.0 if not known."""
+        if not self.shots:
+            return 1.0
+        returned = sum(_counts_from(self.result, self.index).values())
+        return min(1.0, returned / self.shots)
+
     def counts(self) -> dict[str, float]:
         """What this group takes from the circuit: rescaled, then label-selected."""
         counts = self.raw_counts()
@@ -143,6 +150,18 @@ class RawResult:
     def shots(self) -> int:
         """The shot count the experiment was run at."""
         return self._shots
+
+    def _returned_fraction(self) -> float:
+        """The smallest share of its submitted shots any circuit got back."""
+        distinct = {
+            id(circuit_result): circuit_result
+            for group in self.results
+            for subcircuits in group
+            for circuit_result in subcircuits.values()
+        }
+        return min(
+            (result._returned_fraction() for result in distinct.values()), default=1.0
+        )
 
     def result(self) -> list[list[dict[int, CircuitResult]]]:
         """
