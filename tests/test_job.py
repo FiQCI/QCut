@@ -12,6 +12,7 @@ from qiskit_aer import AerSimulator
 import QCut as ck
 from QCut import CutOptions, cut
 from QCut.errors.qcuterror import QCutError
+from QCut.job.cutresult import CircuitResult
 
 OBSERVABLES = ["IIIZ", "ZIII"]
 
@@ -260,3 +261,39 @@ def test_a_target_batching_on_its_own_lists_every_job():
 def test_a_backend_is_needed():
     with pytest.raises(QCutError, match="backend or sampler"):
         ck.submit_experiments(_experiment(), shots=128)
+
+
+# --- Fewer shots returned than requested ------------------------------------------
+
+
+class _Lossy:
+    """Runs on Aer at half the shots asked for, as a backend discarding heralded
+    shots would return fewer."""
+
+    def __init__(self):
+        self.inner = AerSimulator(seed_simulator=1)
+
+    def run(self, circuits, shots=1024, **options):
+        return self.inner.run(circuits, shots=shots // 2, **options)
+
+
+def test_counts_are_scaled_up_to_the_shots_submitted():
+    result = CircuitResult({"0": 30, "1": 20}, shots=100)
+    assert result.raw_counts() == {"0": 60, "1": 40}
+
+    batched = CircuitResult({"0": 30, "1": 20}, scale=2.0, shots=100)
+    assert batched.raw_counts() == {"0": 120, "1": 80}
+
+    assert CircuitResult({"0": 30, "1": 20}).raw_counts() == {"0": 30, "1": 20}
+    assert CircuitResult({}, shots=100).raw_counts() == {}
+
+
+@pytest.mark.sim
+def test_returning_fewer_shots_reads_as_those_shots():
+    lossy = ck.run_experiments(_experiment(), shots=2000, backend=_Lossy())
+    full = ck.run_experiments(
+        _experiment(), shots=1000, backend=AerSimulator(seed_simulator=1)
+    )
+    assert np.allclose(
+        ck.estimate_expectation_values(lossy), ck.estimate_expectation_values(full)
+    )

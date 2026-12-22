@@ -194,6 +194,20 @@ def test_options_must_be_a_cutoptions():
         ck.get_locations_and_subcircuits(_circuit(RZZGate(0.4)), options="exact")
 
 
+def test_the_defaults_can_be_changed_through_either_name(monkeypatch):
+    sampled = CutOptions(expansion="sample", seed=3)
+    monkeypatch.setattr(ck, "DEFAULT_OPTIONS", sampled)
+    assert ck.options.DEFAULT_OPTIONS is sampled
+    assert ck.get_locations_and_subcircuits(_circuit(RZZGate(0.4))).options is sampled
+
+    exact = CutOptions(expansion="exact")
+    monkeypatch.setattr(ck.options, "DEFAULT_OPTIONS", exact)
+    assert ck.DEFAULT_OPTIONS is exact
+
+    with pytest.raises(QCutError, match="must be a CutOptions"):
+        ck.DEFAULT_OPTIONS = "exact"
+
+
 def test_should_sample_thresholds():
     options = CutOptions(max_exact_groups=100)
     assert not options.should_sample(100)
