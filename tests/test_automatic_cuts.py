@@ -280,6 +280,16 @@ def test_an_uneven_budget_is_respected():
     assert max(_widths(found)) <= 7
 
 
+@pytest.mark.parametrize("consolidate", ["auto", "never"])
+def test_a_budget_too_small_for_the_circuit_raises(consolidate):
+    """Ten qubits cannot fit in two pieces of four, so no piece may come back wider."""
+    with pytest.raises(QCutError, match="qubit budget"):
+        ck.find_cuts(
+            _finder_circuit().copy(),
+            options=CutOptions(finder_max_qubits=4, consolidate=consolidate),
+        )
+
+
 def test_no_budget_leaves_the_split_free_to_be_uneven():
     """Without a budget an unbalanced split is often much cheaper, so do not force one.
 
