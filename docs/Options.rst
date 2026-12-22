@@ -13,7 +13,7 @@ A :class:`~QCut.options.CutOptions` configures a cutting run. Pass it once to
    cut_circuit = find_cuts(circuit, options=options)
 
 ``CutOptions`` is frozen: ``options.replace(...)`` gives a modified copy, and assigning
-``QCut.options.DEFAULT_OPTIONS`` changes the defaults for the whole process. The
+``QCut.DEFAULT_OPTIONS`` changes the defaults for the whole process. The
 :doc:`options notebook <notebooks/QCutOptionsExample>` has more examples.
 
 Decompositions
