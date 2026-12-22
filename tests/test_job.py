@@ -297,3 +297,6 @@ def test_returning_fewer_shots_reads_as_those_shots():
     assert np.allclose(
         ck.estimate_expectation_values(lossy), ck.estimate_expectation_values(full)
     )
+    assert np.allclose(
+        ck.estimate_standard_errors(lossy), ck.estimate_standard_errors(full)
+    )
