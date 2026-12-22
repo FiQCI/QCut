@@ -34,13 +34,14 @@ Faster experiment generation
 
 - An experiment circuit is built once for each combination of terms of the cuts
   touching its subcircuit, rather than once per experiment group, and the groups
-  share the same circuit. This leads to less total circuits built.
+  share the same circuit. This leads to fewer circuits built in total.
 
 Fixes
 -----
 
 - Counts are scaled to the shots each circuit was submitted at. A backend that returns
-  fewer shots than requested no longer pulls the estimate towards zero.
+  fewer shots than requested no longer pulls the estimate towards zero, and its
+  standard errors account for the shots it kept.
 - Assigning :code:`QCut.DEFAULT_OPTIONS` now correctly changes the defaults.
 
 **Version 2.5.0**
