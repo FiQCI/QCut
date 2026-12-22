@@ -2,6 +2,13 @@
 Changelog
 =========
 
+**Version 2.6.1**
+=================
+
+- :code:`find_cuts()` no longer returns subcircuits wider than :code:`finder_max_qubits`.
+  A candidate partition that does not fit is skipped, and if none fits it raises
+  :code:`QCutError` instead.
+
 **Version 2.6.0**
 =================
 
