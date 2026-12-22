@@ -10,7 +10,7 @@ from functools import lru_cache
 import numpy as np
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Barrier, ControlFlowOp, Instruction
-from qiskit.circuit.library import get_standard_gate_name_mapping
+from qiskit.circuit.library import UnitaryGate, get_standard_gate_name_mapping
 
 
 def _fence_markers(circuit: QuantumCircuit, names: set[str]) -> QuantumCircuit:
@@ -289,6 +289,10 @@ def _definition_key(operation, cache: dict):
             tuple(circuit_fingerprint(block, cache) for block in operation.blocks),
         )
     if operation.name in _standard_gate_names():
+        return None
+    if isinstance(operation, UnitaryGate):
+        # Its matrix is its parameter, already in the key, and its definition is a
+        # synthesis of that matrix: seconds for a few hundred of them, to add nothing.
         return None
     try:
         definition = operation.definition

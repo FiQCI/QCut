@@ -10,13 +10,27 @@ from collections import defaultdict
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import Gate, Instruction
 from qiskit.circuit.library import get_standard_gate_name_mapping
-from qiskit.transpiler import PassManager, Target
+from qiskit.transpiler import InstructionProperties, PassManager, Target
 
 from QCut.errors.qcuterror import QCutError
 from QCut.model.cutcircuit import CutCircuit, CutExperiment
 from QCut.model.cutlocation import CutLocation, SingleQubitCutLocation
-from QCut.qpd.bundle import locate_placeholders, plan_bundles
+from QCut.qpd.bundle import (
+    ANCILLA_PREFIX,
+    STAND_IN,
+    STAND_IN_ANCILLA,
+    STAND_IN_DATA,
+    locate_ancillas,
+    locate_placeholders,
+    plan_bundles,
+)
 from QCut.transpilation.move_routing import move_route
+from QCut.transpilation.stand_ins import (
+    add_stand_ins,
+    claim_stand_ins,
+    fence_names,
+    stand_in_cuts,
+)
 from QCut.utils.backend import is_resonator_backend
 from QCut.utils.circuit import (
     MarkerSpan,
@@ -71,9 +85,32 @@ def _block_spans(
         fits=lambda bundle: bundle.size <= WIDEST_BLOCK_MARKER,
     )
     placeholders = locate_placeholders(cut_circuit.subcircuits)
+    ancillas = locate_ancillas(cut_circuit.subcircuits)
     spans: dict[int, list[MarkerSpan]] = defaultdict(list)
     members: dict[str, list[str]] = {}
     for order, bundle in enumerate(bundles):
+        if bundle.kind == "hadamard":
+            # One two-qubit block per cut, on its ancilla and its own qubit.
+            for side, group in enumerate(bundle.layout):
+                for position, member in enumerate(group):
+                    placeholder = placeholders[member]
+                    owner = placeholder.subcircuit
+                    ancilla = ancillas[(member[0], owner)]
+                    subcircuit = cut_circuit.subcircuits[owner]
+                    name = f"{BLOCK_MARKER}_{order}_{side}_{position}"
+                    spans[owner].append(
+                        MarkerSpan(
+                            name,
+                            (ancilla.qubit, placeholder.qubit),
+                            (ancilla.index, placeholder.index),
+                            placeholder.index,
+                        )
+                    )
+                    members[name] = [
+                        subcircuit.data[ancilla.index].operation.name,
+                        subcircuit.data[placeholder.index].operation.name,
+                    ]
+            continue
         if bundle.size < 2:
             continue
         for side, group in enumerate(bundle.layout):
@@ -93,7 +130,101 @@ def _block_spans(
     return spans, members
 
 
-def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set[str]:
+def _check_ancillas(subcircuits, backend, options) -> list[QuantumCircuit]:
+    """Drop the ancilla groups routing left uncoupled from a qubit they control.
+
+    An ancilla's blocks go in after transpiling, so they only run where the device
+    couples the ancilla to each cut's qubit. Routing them as one marker per cut makes
+    that so on the plain qiskit path, and a CZ stand-in per cut does through IQM's
+    transpiler, resonator machines included, but neither holds when routing falls back.
+    A dropped group's cuts are decomposed without ancillas instead, and its ancillas
+    stay idle.
+
+    Raises:
+        QCutError: a group would be dropped but ``ancilla_gate_cuts`` is True.
+    """
+    from QCut.qpd.qpd_operations import _coupled_pairs
+
+    ancillas = locate_ancillas(subcircuits)
+    coupled = _coupled_pairs(backend) if ancillas else None
+    if coupled is None:
+        return subcircuits
+    placeholders = locate_placeholders(subcircuits)
+
+    def pair_of(cut: int) -> frozenset[int]:
+        return frozenset(placeholders[(cut, side)].subcircuit for side in (0, 1))
+
+    stand_ins = stand_in_cuts(subcircuits)
+    stranded = set()
+    for (cut, sub), ancilla in ancillas.items():
+        if (cut, sub) in stand_ins:
+            continue
+        data = next(
+            placeholders[(cut, side)]
+            for side in (0, 1)
+            if placeholders[(cut, side)].subcircuit == sub
+        )
+        if frozenset((ancilla.qubit, data.qubit)) not in coupled:
+            stranded.add(pair_of(cut))
+    if not stranded:
+        return subcircuits
+
+    dropped = sorted({cut for cut, _ in ancillas if pair_of(cut) in stranded})
+    if options.ancilla_gate_cuts is True:
+        raise QCutError(
+            f"the ancillas of cuts {dropped} did not end up next to the qubits they "
+            "control on this backend. Transpile the experiment circuits instead, or "
+            "set ancilla_gate_cuts='auto' to cut them without ancillas."
+        )
+    logger.info(
+        "Cutting %s without ancillas, since the backend does not couple their "
+        "ancillas to the qubits they control.",
+        dropped,
+    )
+    # Removing a stand-in removes a CZ that was never part of the circuit.
+    return _without(
+        subcircuits,
+        {
+            f"{prefix}{cut}"
+            for cut in dropped
+            for prefix in (ANCILLA_PREFIX, STAND_IN_ANCILLA, STAND_IN_DATA, STAND_IN)
+        },
+    )
+
+
+def _without(subcircuits: list[QuantumCircuit], names: set[str]) -> list:
+    """Copies of ``subcircuits`` without the instructions called one of ``names``."""
+    out = []
+    for subcircuit in subcircuits:
+        kept = subcircuit.copy()
+        for index in range(len(kept.data) - 1, -1, -1):
+            if kept.data[index].operation.name in names:
+                kept.data.pop(index)
+        out.append(kept)
+    return out
+
+
+def _pair_properties(
+    backend_target: Target,
+) -> dict[frozenset[int], InstructionProperties]:
+    """The lowest-error two-qubit gate properties the backend has on each pair."""
+    best: dict[frozenset[int], InstructionProperties] = {}
+    for name in backend_target.operation_names:
+        for qargs, properties in backend_target[name].items():
+            if qargs is None or len(qargs) != 2:
+                continue
+            if properties is None or properties.error is None:
+                continue
+            pair = frozenset(qargs)
+            known = best.get(pair)
+            if known is None or properties.error < known.error:
+                best[pair] = properties
+    return best
+
+
+def _add_block_gates(
+    target, coupling_map, members: dict[str, list[str]], backend_target: Target
+) -> set[str]:
     """Declare each block marker on both directions of every coupled pair.
 
     Both directions, because a device's coupling map names each pair once and the layout
@@ -101,17 +232,26 @@ def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set
     right way because it knows the gate is symmetric; a marker is opaque, so an
     unsupported orientation is a transpiler error rather than something it can fix.
 
+    Each pair takes the error of the backend's best two-qubit gate on it, since that is
+    what the block becomes. Without it every pair scores the same, and qiskit 2.5's
+    layout breaks that tie differently from one run to the next.
+
     Without a coupling map every pair is coupled, so the marker is declared global.
+
+    An ``Instruction`` rather than a ``Gate``: qiskit 2.5's two-qubit peephole pass
+    takes the matrix of every two-qubit block of gates, and a marker has none.
     """
     loci = None
     if coupling_map is not None:
+        properties = _pair_properties(backend_target)
         loci = {}
         for first, second in coupling_map.get_edges():
-            loci[(first, second)] = None
-            loci[(second, first)] = None
+            known = properties.get(frozenset((first, second)))
+            loci[(first, second)] = known
+            loci[(second, first)] = known
     for name, group in members.items():
         target.add_instruction(
-            Gate(num_qubits=len(group), name=name, params=[], label=name),
+            Instruction(name, len(group), 0, [], label=name),
             loci,
             name=name,
         )
@@ -235,6 +375,7 @@ def _placeholder_gates(cut_circuit) -> dict[str, Gate]:
         if isinstance(location, CutLocation):
             add(f"cut{location.gate_name.upper()}_t_{ind}")
             add(f"cut{location.gate_name.upper()}_c_{ind}")
+            add(f"{ANCILLA_PREFIX}{ind}")
         elif isinstance(location, SingleQubitCutLocation):
             add(f"Meas_{ind}")
             add(f"Init_{ind}")
@@ -364,7 +505,7 @@ def transpile_subcircuits(
         basis_gates=basis_gates + list(custom_gates.keys()),
         custom_name_mapping={**backend_gates, **custom_gates},
     )
-    block_names = _add_block_gates(target, coupling_map, block_members)
+    block_names = _add_block_gates(target, coupling_map, block_members, backend_target)
 
     # Fenced first: a placeholder is a single-qubit gate as far as the transpiler is
     # concerned, so without barriers it gets commuted past the others and the experiment
@@ -388,8 +529,12 @@ def transpile_subcircuits(
             options.pop("perform_move_routing", is_resonator_backend(backend))
         )
 
-        def route(subcircuit):
+        fences = fence_names(cut_circuit.subcircuits)
+
+        def route(subcircuit, stand_ins):
             marked = markers_to_barriers(subcircuit, marker_names)
+            if stand_ins:
+                marked = add_stand_ins(subcircuit, marked)
             if move_routing:
                 return move_route(marked, backend, iqm_transpile, **options)
             # Explicitly off, not merely absent: this transpiler defaults it on, and
@@ -400,10 +545,20 @@ def transpile_subcircuits(
                 subcircuit.num_qubits,
             )
 
-        transpiled = [
-            barriers_to_markers(route(subcircuit), marker_names)
-            for subcircuit in cut_circuit.subcircuits
-        ]
+        def translate(subcircuit):
+            routed = claim_stand_ins(
+                barriers_to_markers(route(subcircuit, True), marker_names | fences)
+            )
+            if routed is not None:
+                return routed
+            logger.debug(
+                "routing did not keep a CZ stand-in recognisable, so routing again "
+                "without them"
+            )
+            return barriers_to_markers(route(subcircuit, False), marker_names)
+
+        transpiled = [translate(subcircuit) for subcircuit in cut_circuit.subcircuits]
+        transpiled = _check_ancillas(transpiled, backend, cut_circuit.options)
         return cut_circuit._replace(subcircuits=transpiled, backend=backend)
 
     def qiskit_translate(subcircuit, spans_for):
@@ -432,6 +587,7 @@ def transpile_subcircuits(
         )
         for index, subcircuit in enumerate(cut_circuit.subcircuits)
     ]
+    transpiled = _check_ancillas(transpiled, backend, cut_circuit.options)
 
     return cut_circuit._replace(subcircuits=transpiled, backend=backend)
 
@@ -473,22 +629,28 @@ def transpile_experiments(
     if not isinstance(cut_experiment, CutExperiment):
         raise ValueError("cut_experiment must be of type CutExperiment.")
 
-    translated = iter(
-        transpile_circuits(
-            [
-                circuit
-                for exps in cut_experiment.experiments
-                for exp in exps
-                for circuit in exp.values()
-            ],
-            backend,
-            optimization_level,
-            transpile_options,
-            use_iqm_transpiler,
+    # Groups share circuit objects, so each is transpiled once and stays shared.
+    distinct = {
+        id(circuit): circuit
+        for exps in cut_experiment.experiments
+        for exp in exps
+        for circuit in exp.values()
+    }
+    translated = dict(
+        zip(
+            distinct,
+            transpile_circuits(
+                list(distinct.values()),
+                backend,
+                optimization_level,
+                transpile_options,
+                use_iqm_transpiler,
+            ),
+            strict=True,
         )
     )
     subexperiments = [
-        [{ind: next(translated) for ind in exp} for exp in exps]
+        [{ind: translated[id(circuit)] for ind, circuit in exp.items()} for exp in exps]
         for exps in cut_experiment.experiments
     ]
 

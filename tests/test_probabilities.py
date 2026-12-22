@@ -357,6 +357,20 @@ def _parallel_wires(n_wires=2):
     return circuit
 
 
+def _sequential_gate_cuts():
+    """Two gate cuts with a gate between them, which share an ancilla on each side."""
+    circuit = QuantumCircuit(4)
+    for qubit in range(4):
+        circuit.ry(0.3 + 0.13 * qubit, qubit)
+    circuit.cx(0, 1)
+    circuit.cx(2, 3)
+    circuit.append(**cutGate(CXGate(), 1, 2))
+    circuit.cx(0, 1)
+    circuit.ry(0.4, 2)
+    circuit.append(**cutGate(CXGate(), 1, 2))
+    return circuit
+
+
 def _via_observables(results):
     """The distribution the way it used to be reconstructed.
 
@@ -374,8 +388,8 @@ def _via_observables(results):
 
 #: The reconstruction is an algebraic identity, so it has to hold for every shape of
 #: experiment rather than on average: gate cuts, wire cuts, bundled wires with and
-#: without classical communication, a sampled decomposition, subsets, a subset given
-#: back to front, one qubit, and every qubit.
+#: without classical communication, a sampled decomposition, gate cuts sharing
+#: ancillas, subsets, a subset given back to front, one qubit, and every qubit.
 EQUIVALENCE_CASES = [
     ("gate cut, pair", _bell_with_a_gate_cut()[0], [0, 1], None),
     ("gate cut, spread subset", _spread_state()[0], [0, 2], None),
@@ -401,6 +415,12 @@ EQUIVALENCE_CASES = [
         _parallel_wires(),
         [0, 1, 2, 3],
         CutOptions(expansion="sample", num_samples=120, seed=7),
+    ),
+    (
+        "gate cuts sharing ancillas",
+        _sequential_gate_cuts(),
+        [3, 0, 2],
+        CutOptions(ancilla_gate_cuts=True, consolidate="never"),
     ),
 ]
 

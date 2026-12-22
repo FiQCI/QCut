@@ -347,6 +347,25 @@ def test_qubits_no_cut_separates_join_a_cut_part():
     assert sorted(cut_circuit.num_qubits) == [3, 3]
 
 
+def test_joining_a_part_adds_no_empty_register():
+    """IQM refuses a job with a register nothing writes to, which one of no bits is.
+
+    The uncut qubit joins the prepare side of the wire cut, which measures nothing into
+    the qpd register.
+    """
+    circuit = QuantumCircuit(5)
+    circuit.h(0)
+    circuit.cx(0, 1)
+    circuit.cx(1, 2)
+    circuit.append(ck.cut(), [2])
+    circuit.cx(2, 3)
+    circuit.x(4)
+    cut_circuit = ck.get_locations_and_subcircuits(circuit)
+    assert sorted(cut_circuit.num_qubits) == [3, 3]
+    for subcircuit in cut_circuit.subcircuits:
+        assert all(register.size for register in subcircuit.cregs)
+
+
 def test_idle_qubits_do_not_make_a_cut_that_separates_nothing_valid():
     """The idle qubits used to count as the parts the cut produced."""
     circuit = _chain_with_idle_qubits()

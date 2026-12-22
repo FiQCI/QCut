@@ -271,21 +271,28 @@ class CutExperiment:
         Every circuit is given all of ``parameters``; any it does not contain are
         ignored.
         """
+        # Groups share circuit objects, so each is assigned once and stays shared.
+        assigned: dict[int, tuple] = {}
+
+        def assign(circuit):
+            hit = assigned.get(id(circuit))
+            if hit is None:
+                hit = assigned[id(circuit)] = (
+                    circuit,
+                    _assign_present(circuit, parameters),
+                )
+            return hit[1]
+
+        experiments = [
+            [{ind: assign(c) for ind, c in circuits.items()} for circuits in group]
+            for group in self.experiments
+        ]
         if inplace:
-            for group in self.experiments:
-                for circuits in group:
-                    for ind, circuit in circuits.items():
-                        circuits[ind] = _assign_present(circuit, parameters)
+            for group, new_group in zip(self.experiments, experiments):
+                for circuits, new_circuits in zip(group, new_group):
+                    circuits.update(new_circuits)
             return None
-        return self._replace(
-            experiments=[
-                [
-                    {ind: _assign_present(c, parameters) for ind, c in circuits.items()}
-                    for circuits in group
-                ]
-                for group in self.experiments
-            ]
-        )
+        return self._replace(experiments=experiments)
 
     def _replace(self, **changes) -> CutExperiment:
         """A copy with ``changes`` applied."""
