@@ -12,7 +12,7 @@ circuit, transpile it for a device, then run it and reconstruct the results. Eac
 builds on the variables of the ones before it, and the imports are at the start of
 :doc:`CuttingCircuits`. The pages under it on wire, gate and automatic cuts go further
 into each, and set up their own examples. :doc:`Primitives` covers running several cut
-circuits in one call.
+circuits in one call, and :doc:`Options` lists every setting.
 
 Click :download:`here <notebooks/QCutBasicUsage.ipynb>` to download the example as a
 notebook.
@@ -26,3 +26,4 @@ notebook.
    RunningExperiments
    Primitives
    Hardware
+   Options

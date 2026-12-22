@@ -15,7 +15,6 @@ QCut has been built at CSC - IT Center for Science (Finnish IT Center for Scienc
 
    GettingStarted
    Usage
-   Options
 
 .. toctree::
    :maxdepth: 1
