@@ -42,15 +42,20 @@ Why QCut
 
 ``benchmarks/QCutVsAddon.ipynb`` in the repository compares QCut against IBM's
 `qiskit-addon-cutting <https://github.com/Qiskit/qiskit-addon-cutting>`__ given the same
-cuts: the gamma each achieves, how many subexperiments that comes to, how long they take
-to generate, and what the two cut finders settle on under the same qubit budget. 
-The benchmarks show QCut consistently matching or beating the Qiskit Cutting Addon.
+cuts: the gamma each achieves, how many circuits that comes to, how long they take to
+generate and read back, and what the two cut finders settle on under the same qubit
+budget. ``benchmarks/QCutVsQdislib.ipynb`` does the same against BSC's
+`qdislib <https://github.com/bsc-wdc/qdislib>`__, which has the same ancilla gate cut as
+QCut.
 
 .. code:: bash
 
-   uv sync --group benchmark
+   uv sync --group benchmark            # QCutVsAddon
+   uv sync --group benchmark-qdislib    # QCutVsQdislib
 
-Where one of QCut's joint decompositions applies, the same cuts cost less:
+Where one of QCut's joint decompositions applies, the same cuts cost less than with the
+addon, and QCut runs fewer circuits for them, since it also merges the ones that come out
+identical:
 
 .. list-table::
    :header-rows: 1
@@ -60,17 +65,39 @@ Where one of QCut's joint decompositions applies, the same cuts cost less:
      - QCut
      - addon
    * - three wires cut at the same point
-     - gamma 15, 240 subexperiments
-     - gamma 64, 1024
+     - gamma 15, 81 circuits
+     - gamma 64, 1024 circuits
    * - three rotations crossing one split
-     - gamma 7.16, 264 subexperiments
-     - gamma 10.5, 432
+     - gamma 7.16, 184 circuits
+     - gamma 10.5, 432 circuits
    * - an ``rzz`` and an ``rxx`` on each of three crossing pairs
-     - gamma 115
-     - gamma 203
+     - gamma 115, 21296 circuits
+     - gamma 203, 93312 circuits
 
-Where none applies, the QAOA layer at the sizes measured, the two agree exactly.
-Turning consolidation, joint rotation cutting and communicating wire cuts off reproduces
-the addon's gamma in every case the notebook measures, which is what says the difference
-is those three and not something else.
+Where none applies, as on a QAOA layer, gamma is the same and QCut still runs fewer
+circuits. Turning consolidation, joint rotation cutting, communicating wire cuts and the
+ancilla gate cut off reproduces the addon's gamma in every case the notebook measures,
+which is what says the difference is those four and not something else.
 
+Against qdislib, both reach the same gamma with the ancilla gate cut, and QCut runs about
+half the circuits:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * -
+     - QCut
+     - qdislib
+   * - four CNOTs between two pieces
+     - gamma 31, 512 circuits
+     - gamma 31, 992 circuits
+   * - a QAOA layer on 8 nodes
+     - gamma 50.3, 5011 circuits
+     - gamma 50.3, 16256 circuits
+   * - a chain of four pieces, two CZ gates across each boundary
+     - gamma 37.5, 1012 circuits
+     - gamma 343, 1624 circuits
+
+On the chain QCut first merges each boundary's two CZ gates into one gate, which cuts for
+less than the two do together.
