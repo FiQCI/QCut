@@ -10,7 +10,7 @@ from collections import defaultdict
 from qiskit import QuantumCircuit, transpile
 from qiskit.circuit import Gate, Instruction
 from qiskit.circuit.library import get_standard_gate_name_mapping
-from qiskit.transpiler import PassManager, Target
+from qiskit.transpiler import InstructionProperties, PassManager, Target
 
 from QCut.errors.qcuterror import QCutError
 from QCut.model.cutcircuit import CutCircuit, CutExperiment
@@ -204,13 +204,37 @@ def _without(subcircuits: list[QuantumCircuit], names: set[str]) -> list:
     return out
 
 
-def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set[str]:
+def _pair_properties(
+    backend_target: Target,
+) -> dict[frozenset[int], InstructionProperties]:
+    """The lowest-error two-qubit gate properties the backend has on each pair."""
+    best: dict[frozenset[int], InstructionProperties] = {}
+    for name in backend_target.operation_names:
+        for qargs, properties in backend_target[name].items():
+            if qargs is None or len(qargs) != 2:
+                continue
+            if properties is None or properties.error is None:
+                continue
+            pair = frozenset(qargs)
+            known = best.get(pair)
+            if known is None or properties.error < known.error:
+                best[pair] = properties
+    return best
+
+
+def _add_block_gates(
+    target, coupling_map, members: dict[str, list[str]], backend_target: Target
+) -> set[str]:
     """Declare each block marker on both directions of every coupled pair.
 
     Both directions, because a device's coupling map names each pair once and the layout
     is free to hand the marker its qubits either way round. Qiskit can turn a ``cz`` the
     right way because it knows the gate is symmetric; a marker is opaque, so an
     unsupported orientation is a transpiler error rather than something it can fix.
+
+    Each pair takes the error of the backend's best two-qubit gate on it, since that is
+    what the block becomes. Without it every pair scores the same, and qiskit 2.5's
+    layout breaks that tie differently from one run to the next.
 
     Without a coupling map every pair is coupled, so the marker is declared global.
 
@@ -219,10 +243,12 @@ def _add_block_gates(target, coupling_map, members: dict[str, list[str]]) -> set
     """
     loci = None
     if coupling_map is not None:
+        properties = _pair_properties(backend_target)
         loci = {}
         for first, second in coupling_map.get_edges():
-            loci[(first, second)] = None
-            loci[(second, first)] = None
+            known = properties.get(frozenset((first, second)))
+            loci[(first, second)] = known
+            loci[(second, first)] = known
     for name, group in members.items():
         target.add_instruction(
             Instruction(name, len(group), 0, [], label=name),
@@ -479,7 +505,7 @@ def transpile_subcircuits(
         basis_gates=basis_gates + list(custom_gates.keys()),
         custom_name_mapping={**backend_gates, **custom_gates},
     )
-    block_names = _add_block_gates(target, coupling_map, block_members)
+    block_names = _add_block_gates(target, coupling_map, block_members, backend_target)
 
     # Fenced first: a placeholder is a single-qubit gate as far as the transpiler is
     # concerned, so without barriers it gets commuted past the others and the experiment
