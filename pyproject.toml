@@ -77,20 +77,7 @@ changelog = "https://github.com/FiQCI/QCut/blob/main/CHANGELOG.rst"
 dev = ["pytest", "pytest-cov", "ruff"]
 
 # Support for running on IQM hardware: pip install qcut[iqm]
-#
-# The Qiskit adapter lives in iqm-client's own "qiskit" extra, which covers qiskit 1.0
-# up to but not including 2.2. That spans everything QCut supports except the newest
-# qiskit, so installing this extra next to qiskit 2.2 or later will make the resolver
-# try to move qiskit back; install it into an environment whose qiskit is in range.
-#
-# The choice of adapter cannot be made automatically. Environment markers can key on the
-# python version, the platform and the OS, but there is no marker for the version of
-# another package, so a dependency cannot say "this one if qiskit is old, that one
-# otherwise". What the resolver does do is pick an iqm-client whose own qiskit
-# requirement your qiskit satisfies, which covers the range in one line.
-# Older qiskit does not need a different package: the adapter used to live in a
-# separate qiskit-iqm, but everything that supported is supported here too, and pinning
-# both is not even resolvable since qiskit-iqm caps iqm-client below 23.
+
 iqm = ["iqm-client[qiskit]>=33"]
 
 [tool.setuptools.packages.find]
