@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -369,26 +370,41 @@
 <span class="sd">    recomputed from the same results.</span>
 
 <span class="sd">    ``scale`` brings the circuit back to the nominal shot count, since a batch runs at</span>
-<span class="sd">    whatever its own circuits asked for. ``label_filter`` is the communicating wire</span>
-<span class="sd">    cuts&#39; selection: several groups share one measuring circuit and each keeps only the</span>
-<span class="sd">    shots carrying the label it answers, so the selection belongs to the group&#39;s own</span>
-<span class="sd">    result rather than to the circuit they all read.</span>
+<span class="sd">    whatever its own circuits asked for. ``shots`` is what the circuit was submitted</span>
+<span class="sd">    at: a backend that returns fewer, such as one discarding heralded shots, has its</span>
+<span class="sd">    counts scaled up to it. ``label_filter`` is the communicating wire cuts&#39; selection:</span>
+<span class="sd">    several groups share one measuring circuit and each keeps only the shots carrying</span>
+<span class="sd">    the label it answers, so the selection belongs to the group&#39;s own result rather</span>
+<span class="sd">    than to the circuit they all read.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="n">result</span><span class="p">:</span> <span class="nb">object</span>
     <span class="n">index</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">scale</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span>
     <span class="n">label_filter</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">tuple</span><span class="p">)</span>
+    <span class="n">shots</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 <div class="viewcode-block" id="CircuitResult.raw_counts">
 <a class="viewcode-back" href="../../../api/results.html#QCut.CircuitResult.raw_counts">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">raw_counts</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Counts as measured, brought to the nominal shot count.&quot;&quot;&quot;</span>
         <span class="n">counts</span> <span class="o">=</span> <span class="n">_counts_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">result</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">index</span><span class="p">)</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">scale</span> <span class="o">==</span> <span class="mf">1.0</span><span class="p">:</span>
+        <span class="n">scale</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">scale</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">shots</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">returned</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+            <span class="k">if</span> <span class="n">returned</span> <span class="ow">and</span> <span class="n">returned</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">shots</span><span class="p">:</span>
+                <span class="n">scale</span> <span class="o">*=</span> <span class="bp">self</span><span class="o">.</span><span class="n">shots</span> <span class="o">/</span> <span class="n">returned</span>
+        <span class="k">if</span> <span class="n">scale</span> <span class="o">==</span> <span class="mf">1.0</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">counts</span>
-        <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">scale</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span></div>
+        <span class="k">return</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="o">*</span> <span class="n">scale</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">counts</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_returned_fraction</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;The share of the submitted shots that came back, 1.0 if not known.&quot;&quot;&quot;</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">shots</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mf">1.0</span>
+        <span class="n">returned</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">_counts_from</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">result</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">index</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">returned</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">shots</span><span class="p">)</span>
 
 <div class="viewcode-block" id="CircuitResult.counts">
 <a class="viewcode-back" href="../../../api/results.html#QCut.CircuitResult.counts">[docs]</a>
@@ -472,6 +488,18 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">shots</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;The shot count the experiment was run at.&quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shots</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_returned_fraction</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;The smallest share of its submitted shots any circuit got back.&quot;&quot;&quot;</span>
+        <span class="n">distinct</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="nb">id</span><span class="p">(</span><span class="n">circuit_result</span><span class="p">):</span> <span class="n">circuit_result</span>
+            <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">results</span>
+            <span class="k">for</span> <span class="n">subcircuits</span> <span class="ow">in</span> <span class="n">group</span>
+            <span class="k">for</span> <span class="n">circuit_result</span> <span class="ow">in</span> <span class="n">subcircuits</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+        <span class="p">}</span>
+        <span class="k">return</span> <span class="nb">min</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">_returned_fraction</span><span class="p">()</span> <span class="k">for</span> <span class="n">result</span> <span class="ow">in</span> <span class="n">distinct</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="n">default</span><span class="o">=</span><span class="mf">1.0</span>
+        <span class="p">)</span>
 
 <div class="viewcode-block" id="RawResult.result">
 <a class="viewcode-back" href="../../../api/results.html#QCut.RawResult.result">[docs]</a>

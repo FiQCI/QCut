@@ -43,7 +43,7 @@
 
     <script src="_static/jquery.js?v=5d32c60e"></script>
     <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="_static/documentation_options.js?v=39631455"></script>
+    <script src="_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <link rel="next" title="Getting started" href="GettingStarted.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -174,9 +174,9 @@
 <li class="toctree-l2"><a class="reference internal" href="RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -195,6 +195,7 @@
 <li class="toctree-l2"><a class="reference internal" href="theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -393,7 +394,6 @@ with IQM’s qpus and the Finnish Quantum Computing Infrastructure (<a class="re
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="GettingStarted.html">Getting started</a></li>
 <li class="toctree-l1"><a class="reference internal" href="Usage.html">User guide</a></li>
-<li class="toctree-l1"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 </div>
 <div class="toctree-wrapper compound">
@@ -421,13 +421,18 @@ with IQM’s qpus and the Finnish Quantum Computing Infrastructure (<a class="re
 <h2>Why QCut<a class="headerlink" href="#why-qcut" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">benchmarks/QCutVsAddon.ipynb</span></code> in the repository compares QCut against IBM’s
 <a class="reference external" href="https://github.com/Qiskit/qiskit-addon-cutting">qiskit-addon-cutting</a> given the same
-cuts: the gamma each achieves, how many subexperiments that comes to, how long they take
-to generate, and what the two cut finders settle on under the same qubit budget.
-The benchmarks show QCut consistently matching or beating the Qiskit Cutting Addon.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>benchmark
+cuts: the gamma each achieves, how many circuits that comes to, how long they take to
+generate and read back, and what the two cut finders settle on under the same qubit
+budget. <code class="docutils literal notranslate"><span class="pre">benchmarks/QCutVsQdislib.ipynb</span></code> does the same against BSC’s
+<a class="reference external" href="https://github.com/bsc-wdc/qdislib">qdislib</a>, which has the same ancilla gate cut as
+QCut.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>benchmark<span class="w">            </span><span class="c1"># QCutVsAddon</span>
+uv<span class="w"> </span>sync<span class="w"> </span>--group<span class="w"> </span>benchmark-qdislib<span class="w">    </span><span class="c1"># QCutVsQdislib</span>
 </pre></div>
 </div>
-<p>Where one of QCut’s joint decompositions applies, the same cuts cost less:</p>
+<p>Where one of QCut’s joint decompositions applies, the same cuts cost less than with the
+addon, and QCut runs fewer circuits for them, since it also merges the ones that come out
+identical:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
 <col style="width: 40.0%" />
@@ -442,24 +447,56 @@ The benchmarks show QCut consistently matching or beating the Qiskit Cutting Add
 </thead>
 <tbody>
 <tr class="row-even"><td><p>three wires cut at the same point</p></td>
-<td><p>gamma 15, 240 subexperiments</p></td>
-<td><p>gamma 64, 1024</p></td>
+<td><p>gamma 15, 81 circuits</p></td>
+<td><p>gamma 64, 1024 circuits</p></td>
 </tr>
 <tr class="row-odd"><td><p>three rotations crossing one split</p></td>
-<td><p>gamma 7.16, 264 subexperiments</p></td>
-<td><p>gamma 10.5, 432</p></td>
+<td><p>gamma 7.16, 184 circuits</p></td>
+<td><p>gamma 10.5, 432 circuits</p></td>
 </tr>
 <tr class="row-even"><td><p>an <code class="docutils literal notranslate"><span class="pre">rzz</span></code> and an <code class="docutils literal notranslate"><span class="pre">rxx</span></code> on each of three crossing pairs</p></td>
-<td><p>gamma 115</p></td>
-<td><p>gamma 203</p></td>
+<td><p>gamma 115, 21296 circuits</p></td>
+<td><p>gamma 203, 93312 circuits</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Where none applies, the QAOA layer at the sizes measured, the two agree exactly.
-Turning consolidation, joint rotation cutting and communicating wire cuts off reproduces
-the addon’s gamma in every case the notebook measures, which is what says the difference
-is those three and not something else.</p>
+<p>Where none applies, as on a QAOA layer, gamma is the same and QCut still runs fewer
+circuits. Turning consolidation, joint rotation cutting, communicating wire cuts and the
+ancilla gate cut off reproduces the addon’s gamma in every case the notebook measures,
+which is what says the difference is those four and not something else.</p>
+<p>Against qdislib, both reach the same gamma with the ancilla gate cut, and QCut runs about
+half the circuits:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>QCut</p></th>
+<th class="head"><p>qdislib</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>four CNOTs between two pieces</p></td>
+<td><p>gamma 31, 512 circuits</p></td>
+<td><p>gamma 31, 992 circuits</p></td>
+</tr>
+<tr class="row-odd"><td><p>a QAOA layer on 8 nodes</p></td>
+<td><p>gamma 50.3, 5011 circuits</p></td>
+<td><p>gamma 50.3, 16256 circuits</p></td>
+</tr>
+<tr class="row-even"><td><p>a chain of four pieces, two CZ gates across each boundary</p></td>
+<td><p>gamma 37.5, 1012 circuits</p></td>
+<td><p>gamma 343, 1624 circuits</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>On the chain QCut first merges each boundary’s two CZ gates into one gate, which cuts for
+less than the two do together.</p>
 </section>
 </section>
 

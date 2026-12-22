@@ -43,7 +43,7 @@
 
     <script src="_static/jquery.js?v=5d32c60e"></script>
     <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="_static/documentation_options.js?v=39631455"></script>
+    <script src="_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -61,7 +61,7 @@
     <link rel="prev" title="Running on hardware" href="Hardware.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -163,7 +163,7 @@
         <p aria-level="2" class="caption" role="heading"><span class="caption-text">Guide</span></p>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="GettingStarted.html">Getting started</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="Usage.html">User guide</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="Usage.html">User guide</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2 has-children"><a class="reference internal" href="CuttingCircuits.html">Cutting circuits</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="WireCuts.html">Wire cuts</a></li>
 <li class="toctree-l3"><a class="reference internal" href="GateCuts.html">Gate cuts</a></li>
@@ -175,9 +175,9 @@
 <li class="toctree-l2"><a class="reference internal" href="RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1 current active"><a class="current reference internal" href="#">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -196,6 +196,7 @@
 <li class="toctree-l2"><a class="reference internal" href="theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -369,12 +370,9 @@
             </div>
             <nav aria-label="Page">
                 <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#merging-gates-on-the-same-qubit-pair">Merging gates on the same qubit pair</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cutting-parallel-rotation-gates-together">Cutting parallel rotation gates together</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#wire-cuts-with-one-way-classical-communication">Wire cuts with one-way classical communication</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling-instead-of-enumerating">Sampling instead of enumerating</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#submitting-each-distinct-circuit-once">Submitting each distinct circuit once</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuring-cut-finding-options">Configuring cut finding options</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#decompositions">Decompositions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#building-the-experiment">Building the experiment</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#finding-cuts">Finding cuts</a></li>
 </ul>
             </nav>
         </div>
@@ -388,223 +386,157 @@
                   
   <section id="options">
 <h1>Options<a class="headerlink" href="#options" title="Link to this heading">#</a></h1>
-<p>A cutting run is configured with a <a class="reference internal" href="api/options.html#QCut.CutOptions" title="QCut.options.CutOptions"><code class="xref py py-class docutils literal notranslate"><span class="pre">CutOptions</span></code></a>. Pass one to
-<code class="docutils literal notranslate"><span class="pre">find_cuts</span></code>, <code class="docutils literal notranslate"><span class="pre">get_locations_and_subcircuits</span></code> or <code class="docutils literal notranslate"><span class="pre">run</span></code> and it is carried on the
-resulting <code class="docutils literal notranslate"><span class="pre">CutCircuit</span></code> and <code class="docutils literal notranslate"><span class="pre">CutExperiment</span></code>, so it only has to be given once.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">QCut</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_cuts</span><span class="p">,</span> <span class="n">CutOptions</span>
+<p>A <a class="reference internal" href="api/options.html#QCut.CutOptions" title="QCut.options.CutOptions"><code class="xref py py-class docutils literal notranslate"><span class="pre">CutOptions</span></code></a> configures a cutting run. Pass it once to
+<code class="docutils literal notranslate"><span class="pre">find_cuts</span></code>, <code class="docutils literal notranslate"><span class="pre">get_locations_and_subcircuits</span></code> or <code class="docutils literal notranslate"><span class="pre">run</span></code>, and the resulting
+<code class="docutils literal notranslate"><span class="pre">CutCircuit</span></code> and <code class="docutils literal notranslate"><span class="pre">CutExperiment</span></code> carry it from there.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">QCut</span><span class="w"> </span><span class="kn">import</span> <span class="n">CutOptions</span><span class="p">,</span> <span class="n">find_cuts</span>
 
- <span class="n">options</span> <span class="o">=</span> <span class="n">CutOptions</span><span class="p">(</span>
-     <span class="n">finder_num_partitions</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-     <span class="n">finder_cut_mode</span><span class="o">=</span><span class="s2">&quot;both&quot;</span><span class="p">,</span>
-     <span class="n">consolidate</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
- <span class="p">)</span>
-
- <span class="n">cut_circuit</span> <span class="o">=</span> <span class="n">find_cuts</span><span class="p">(</span><span class="n">circuit</span> <span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">)</span>
+<span class="n">options</span> <span class="o">=</span> <span class="n">CutOptions</span><span class="p">(</span><span class="n">finder_num_partitions</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">consolidate</span><span class="o">=</span><span class="s2">&quot;never&quot;</span><span class="p">)</span>
+<span class="n">cut_circuit</span> <span class="o">=</span> <span class="n">find_cuts</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Most options are fixed before the subcircuits are built, because they decide how the
-quasiprobability decomposition is formed and therefore what its coefficients mean. A
-<code class="docutils literal notranslate"><span class="pre">CutOptions</span></code> is frozen for that reason. <code class="docutils literal notranslate"><span class="pre">deduplicate</span></code> is the exception: it changes
-only how a built experiment is submitted. Use <code class="docutils literal notranslate"><span class="pre">options.replace(...)</span></code> for a modified copy,
-or reassign <code class="docutils literal notranslate"><span class="pre">QCut.DEFAULT_OPTIONS</span></code> to change the defaults process-wide. For more examples
-on using options, see <a class="reference internal" href="notebooks/QCutOptionsExample.html"><span class="doc">QCutOptionsExample.ipynb</span></a>.</p>
-<section id="merging-gates-on-the-same-qubit-pair">
-<h2>Merging gates on the same qubit pair<a class="headerlink" href="#merging-gates-on-the-same-qubit-pair" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">consolidate</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>) merges runs of gates acting on the same qubit pair
-into one gate before cutting. If nothing else touches those qubits in between, the whole
-run is itself one two-qubit unitary, and cutting it once is usually cheaper than cutting
-each gate, because the overhead of separate cuts multiplies.</p>
-<p>A run does not have to be contiguous. Gates on other qubits commute with it and are
-skipped, and a gate that overlaps the pair is moved out of the way whenever it commutes
-with the members that would cross it. That last case carries most of the benefit. A
-layer of an Ising or QAOA circuit puts a neighbouring <code class="docutils literal notranslate"><span class="pre">rzz</span></code> or <code class="docutils literal notranslate"><span class="pre">cz</span></code> between every
-pair of gates on the same qubits, and treating those as blockers leaves almost nothing
-adjacent enough to merge. Which gate is involved matters more than which qubits. A
-<code class="docutils literal notranslate"><span class="pre">cx</span></code> whose <em>control</em> lands on the pair commutes with a Z-diagonal run and is moved
-past, while the same gate reversed does not and ends the run.</p>
-<p>Two <code class="docutils literal notranslate"><span class="pre">rzz(0.4)</span></code> gates on a pair cost <span class="math notranslate nohighlight">\(\gamma = 3.16\)</span> over 36 subexperiments cut
-separately, against <span class="math notranslate nohighlight">\(\gamma = 2.43\)</span> over 6 as the single <code class="docutils literal notranslate"><span class="pre">rzz(0.8)</span></code> they compose
-to. Two <code class="docutils literal notranslate"><span class="pre">cz</span></code> gates compose to the identity, so the merged cut costs
-<span class="math notranslate nohighlight">\(\gamma = 1\)</span>.</p>
-<p>Merging is not always the cheaper choice once joint cutting is in play. A run of gates
-about <em>different</em> axes composes to a generic two-qubit unitary, which is no longer a
-single-axis rotation and so can no longer join a joint decomposition. Cutting the gates
-separately and bundling each with its parallel partners can beat merging them.</p>
-<p>There is no way to tell which wins from one pair alone, so the three strategies are</p>
-<dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></dt><dd><p>Split the circuit both ways, cost each plan in full including the bundles it allows,
-and keep the cheaper. The comparison is exact rather than a heuristic, and it is
-optimal in every case.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">True</span></code>)</dt><dd><p>Merge wherever it lowers the cost of that pair considered on its own.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">False</span></code>)</dt><dd><p>Leave every gate alone.</p>
-</dd>
-</dl>
-<p>Under <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">find_cuts</span></code> also runs the whole cut search twice, because consolidating
-changes which edges the partitioner sees and the two plans can end up cutting different
-gates entirely. Both paths log which way they went and what it saved at INFO level.</p>
-<p>A run holding only one two-qubit gate is left alone, since absorbing the surrounding
-single-qubit gates cannot change <span class="math notranslate nohighlight">\(\gamma\)</span> and would only replace a named gate to a
-generic unitary.</p>
-<p>Note that merging can turn two separately placed cut markers on one pair into a single
-cut, which changes <code class="docutils literal notranslate"><span class="pre">len(cut_locations)</span></code>. That is intended. QCut already requires
-(since otherwise partitioning would not be possible) that if one gate on a pair is cut
-then every gate on that pair is cut, so the gates in a run all have to be cut anyway.</p>
-<p>The pass is also available on its own as
-<code class="xref py py-func docutils literal notranslate"><span class="pre">consolidate_two_qubit_blocks()</span></code> with some extra control knobs,
-for running on a circuit before placing cuts by hand.</p>
-</section>
-<section id="cutting-parallel-rotation-gates-together">
-<h2>Cutting parallel rotation gates together<a class="headerlink" href="#cutting-parallel-rotation-gates-together" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">joint_rotation_cuts</span></code> (default <code class="docutils literal notranslate"><span class="pre">True</span></code>) cuts several parallel two-qubit rotation gates
-with one decomposition instead of one each. Separate cuts cost the product of their
-overheads, which is not optimal for gates equivalent to a rotation about a single Cartan
-axis. Cutting <span class="math notranslate nohighlight">\(n\)</span> of them together costs
-<span class="math notranslate nohighlight">\(2\prod_s (1 + |\sin\theta_s|) - 1\)</span> against
-<span class="math notranslate nohighlight">\(\prod_s (1 + 2|\sin\theta_s|)\)</span>.</p>
-<p>Two CNOT gates therefore cost <span class="math notranslate nohighlight">\(\gamma = 7\)</span> over 30 subexperiments rather than
-<span class="math notranslate nohighlight">\(\gamma = 9\)</span> over 36, and three cost <span class="math notranslate nohighlight">\(\gamma = 15\)</span> over 132 rather than
-<span class="math notranslate nohighlight">\(\gamma = 27\)</span> over 216. Shot count goes as <span class="math notranslate nohighlight">\(\gamma^2\)</span>, so three parallel
-gates get about three times cheaper and four about seven times. Both the overhead and the
-circuit count fall, so there is nothing to trade off, which is why it defaults to on.</p>
-<p>The gates have to be equivalent to a single-axis rotation, which covers <code class="docutils literal notranslate"><span class="pre">rzz</span></code>, <code class="docutils literal notranslate"><span class="pre">rxx</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ryy</span></code>, <code class="docutils literal notranslate"><span class="pre">rzx</span></code>, the controlled rotations, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">cx</span></code>, <code class="docutils literal notranslate"><span class="pre">cz</span></code> and <code class="docutils literal notranslate"><span class="pre">ecr</span></code> but not
-<code class="docutils literal notranslate"><span class="pre">swap</span></code>, <code class="docutils literal notranslate"><span class="pre">iswap</span></code>, <code class="docutils literal notranslate"><span class="pre">dcx</span></code> or <code class="docutils literal notranslate"><span class="pre">xx_plus_yy</span></code>. They also have to be parallel and to join
-the same pair of subcircuits, because each side of the decomposition acts on several
-qubits of one subcircuit at once. Anything that does not qualify is cut on its own as
-before, so turning this on can only help. <code class="docutils literal notranslate"><span class="pre">QCut.bundle.plan_bundles</span></code> reports what it
-grouped and what that saved at INFO level.</p>
-</section>
-<section id="wire-cuts-with-one-way-classical-communication">
-<h2>Wire cuts with one-way classical communication<a class="headerlink" href="#wire-cuts-with-one-way-classical-communication" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">wire_cut_communication</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>) lets the two sides of a wire cut exchange
-the measured outcome. Cutting <span class="math notranslate nohighlight">\(n\)</span> wires locally costs <span class="math notranslate nohighlight">\(4^n\)</span> and that is
-provably the best possible, so a block of wires gains nothing on its own. Communicating
-brings it down to <span class="math notranslate nohighlight">\(2^{n+1} - 1\)</span>, and the number of circuit groups/pairs from <span class="math notranslate nohighlight">\(8^n\)</span> to
-<span class="math notranslate nohighlight">\(2^n(2^{n+1}-1)\)</span>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">CutOptions</span></code> is frozen: <code class="docutils literal notranslate"><span class="pre">options.replace(...)</span></code> gives a modified copy, and assigning
+<code class="docutils literal notranslate"><span class="pre">QCut.DEFAULT_OPTIONS</span></code> changes the defaults for the whole process. The
+<a class="reference internal" href="notebooks/QCutOptionsExample.html"><span class="doc">options notebook</span></a> has more examples.</p>
+<section id="decompositions">
+<h2>Decompositions<a class="headerlink" href="#decompositions" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 12.0%" />
+<col style="width: 22.0%" />
+<col style="width: 44.0%" />
+</colgroup>
 <thead>
-<tr class="row-odd"><th class="head"><p>wires</p></th>
-<th class="head"><p>communicating</p></th>
-<th class="head"><p>local only</p></th>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Values</p></th>
+<th class="head"><p>What it does</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>1</p></td>
-<td><p>6 circuits, <span class="math notranslate nohighlight">\(\gamma = 3\)</span></p></td>
-<td><p>8 circuits, <span class="math notranslate nohighlight">\(\gamma = 4\)</span></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">consolidate</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">True</span></code> / <code class="docutils literal notranslate"><span class="pre">False</span></code> for always / never</p></td>
+<td><p>Merges runs of gates on the same qubit pair into one gate before cutting.
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> costs the plan both ways and keeps the cheaper one.</p></td>
 </tr>
-<tr class="row-odd"><td><p>2</p></td>
-<td><p>28 circuits, <span class="math notranslate nohighlight">\(\gamma = 7\)</span></p></td>
-<td><p>64 circuits, <span class="math notranslate nohighlight">\(\gamma = 16\)</span></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">joint_rotation_cuts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Cuts parallel single-axis rotation gates between the same two subcircuits with
+one decomposition. See <a class="reference internal" href="GateCuts.html"><span class="doc">Gate cuts</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p>3</p></td>
-<td><p>120 circuits, <span class="math notranslate nohighlight">\(\gamma = 15\)</span></p></td>
-<td><p>512 circuits, <span class="math notranslate nohighlight">\(\gamma = 64\)</span></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ancilla_gate_cuts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">True</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Cuts all gates between two subcircuits together, with one ancilla qubit on each
+side. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> does so only where it is cheaper and the ancillas fit the qubit
+budget. See <a class="reference internal" href="theory/Hadamard_test_derivation.html"><span class="doc">Cutting gates with an ancilla on each side</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">wire_cut_communication</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">True</span></code> / <code class="docutils literal notranslate"><span class="pre">False</span></code> for always / never</p></td>
+<td><p>Lets the two sides of a wire cut share the measured outcome, which lowers gamma
+for <span class="math notranslate nohighlight">\(n\)</span> wires from <span class="math notranslate nohighlight">\(4^n\)</span> to <span class="math notranslate nohighlight">\(2^{n+1} - 1\)</span>. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> uses it
+for blocks of two or more wires. See <a class="reference internal" href="WireCuts.html"><span class="doc">Wire cuts</span></a>.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>The circuit count is the reliable win. The shot cost is more subtle, because
-<span class="math notranslate nohighlight">\(\gamma\)</span> assumes the prepared state can follow the measured outcome shot by shot.
-Batched runs emulate that by post-selection, which reads a group’s measuring side from
-only the shots whose label matched and rescales by <span class="math notranslate nohighlight">\(2^n\)</span>. Sharing that circuit
-between the channel’s groups pays for the rescaling exactly, so the measuring side comes
-out at parity rather than ahead, and the realised gain falls short of the ratio of the
-<span class="math notranslate nohighlight">\(\gamma\)</span>s. How far short depends on the circuit. Measurements put a single wire
-behind the local tables on shots and blocks of two and more ahead on shots, circuits and
-jobs together.</p>
-<p>So the three strategies are</p>
-<dl class="simple">
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></dt><dd><p>Communicate only for blocks of at least
-<code class="xref py py-data docutils literal notranslate"><span class="pre">MIN_COMMUNICATING_BLOCK</span></code> wires, two by default, which is where
-it starts to pay for itself. A single wire trades less shots for more circuits.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">True</span></code>)</dt><dd><p>Communicate wherever the cuts allow it, single wires included.</p>
-</dd>
-<dt><code class="docutils literal notranslate"><span class="pre">&quot;never&quot;</span></code> (or <code class="docutils literal notranslate"><span class="pre">False</span></code>)</dt><dd><p>Keep the local decomposition everywhere.</p>
-</dd>
-</dl>
-<p>Communicating makes those experiments run in <strong>waves</strong>. Wave one holds everything no
-measured label can affect, shared between the groups that differ only in which label they
-answer, and each later wave has its shots split in proportion to how often the labels it
-depends on came up. There are as many waves as the dependencies are deep, so a circuit
-split into A, B and C where A feeds B and B feeds C takes three, because B’s own measured
-outcome is what decides what C prepares.</p>
-<p>The waves do not get equal shares of the budget. A measuring shot buys precision for
-every group answering its shared circuit at once, while a preparing shot buys it for one
-group, so an even split over the subcircuits over-funds the measuring wave. It takes
-<code class="xref py py-data docutils literal notranslate"><span class="pre">MEASURE_SHARE</span></code> of the run instead, a sixth, and the later
-waves divide the rest evenly. The total is the same either way, so <code class="docutils literal notranslate"><span class="pre">shots</span></code> means what
-it always did.</p>
-<p>Nothing runs one shot at a time, and batching is preserved. Within a wave the circuits are
-sorted by how many shots they want and grouped into batches, each running at the mean of
-what its own circuits asked for. A batch closes when it reaches <code class="docutils literal notranslate"><span class="pre">max_batch_size</span></code> or when
-its requests span more than a factor of two, whichever comes first. The first limit keeps
-a job within what the backend takes, and the second stops a generous <code class="docutils literal notranslate"><span class="pre">max_batch_size</span></code>
-from putting a whole wave in one job at one shot count, which would be uniform allocation
-and would throw the proportional split away. So a wave costs a handful of jobs whatever
-the batch size is. <code class="docutils literal notranslate"><span class="pre">CutExperiment.communicates</span></code> says whether an experiment took that
-path.</p>
-<p>A communicating cut forces its measuring side to run before its preparing side. If wire
-cuts point both ways between the same two subcircuits there is no valid order, so one
-direction keeps the local decomposition and says so at INFO level. The derivation is on
-the <a class="reference internal" href="theory/LOCC_wire_derivation.html"><span class="doc">classical communication</span></a> page.</p>
 </section>
-<section id="sampling-instead-of-enumerating">
-<h2>Sampling instead of enumerating<a class="headerlink" href="#sampling-instead-of-enumerating" title="Link to this heading">#</a></h2>
-<p>Building every combination of QPD terms costs the product of the per-cut term counts. That
-is fine for a relatively small number of cuts and intractably expensive beyond that,
-since a generic two-qubit gate needs 58 terms. <code class="docutils literal notranslate"><span class="pre">expansion</span></code> controls what happens instead.</p>
-<p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> (the default) enumerates while the exact count is within <code class="docutils literal notranslate"><span class="pre">max_exact_groups</span></code>
-(default 1000) and samples above it. <code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code> always enumerates, <code class="docutils literal notranslate"><span class="pre">&quot;sample&quot;</span></code> always
-samples.</p>
-<p>When sampling, terms are drawn per cut with probability proportional to <span class="math notranslate nohighlight">\(|c|\)</span>, and
-<code class="docutils literal notranslate"><span class="pre">num_samples</span></code> draws are taken (defaulting to <code class="docutils literal notranslate"><span class="pre">max_exact_groups</span></code>). Repeated draws are
-collapsed, so drawing 500 times from a six term decomposition still builds six circuits.
-Set <code class="docutils literal notranslate"><span class="pre">seed</span></code> for a reproducible experiment set. Without one, a seed is drawn and kept as
-<code class="docutils literal notranslate"><span class="pre">CutExperiment.seed</span></code>, so the same experiment can be built again.</p>
-<p>Sampling is not only a way to make large cases tractable. Enumerating gives every group the
-same number of shots and corrects with a weight afterwards, which is higher variance than
-drawing proportional to <span class="math notranslate nohighlight">\(|c|\)</span> in the first place. The estimator is unbiased either
-way, and <code class="docutils literal notranslate"><span class="pre">CutExperiment.sampled</span></code> says which path was taken.</p>
+<section id="building-the-experiment">
+<h2>Building the experiment<a class="headerlink" href="#building-the-experiment" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 12.0%" />
+<col style="width: 22.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Values</p></th>
+<th class="head"><p>What it does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">expansion</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;sample&quot;</span></code></p></td>
+<td><p>Whether to build every combination of decomposition terms or to sample them.
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> builds every combination up to <code class="docutils literal notranslate"><span class="pre">max_exact_groups</span></code> and samples above.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_exact_groups</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1000</span></code></p></td>
+<td><p>an integer, at least 1</p></td>
+<td><p>The largest number of term combinations <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> still builds in full.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">num_samples</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>an integer, at least 1, or <code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>How many term combinations to draw when sampling. <code class="docutils literal notranslate"><span class="pre">None</span></code> draws
+<code class="docutils literal notranslate"><span class="pre">max_exact_groups</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">seed</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>an integer or <code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>Seeds the sampling and the cut finder. Without one, sampling draws a seed and
+keeps it as <code class="docutils literal notranslate"><span class="pre">CutExperiment.seed</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">deduplicate</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code>, <code class="docutils literal notranslate"><span class="pre">False</span></code></p></td>
+<td><p>Runs each distinct circuit once and shares its result between every group that
+uses it.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
-<section id="submitting-each-distinct-circuit-once">
-<h2>Submitting each distinct circuit once<a class="headerlink" href="#submitting-each-distinct-circuit-once" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">deduplicate</span></code> (default <code class="docutils literal notranslate"><span class="pre">True</span></code>) submits each structurally distinct experiment circuit
-once and shares its result with every slot it fills.</p>
-<p>A subcircuit’s experiment circuit depends only on the QPD terms of the cuts touching that
-subcircuit and on the measurement setting over its own qubits. Neither changes between
-most of an experiment’s groups, so the same circuit is built over and over: the number of
-slots grows exponentially in the number of pieces while the number of distinct circuits
-grows linearly. A three-piece chain with two gate cuts and five observables holds 324
-circuits and 45 distinct ones; a four-piece one holds 2592 and 70.</p>
-<p><code class="docutils literal notranslate"><span class="pre">shots</span></code> still means shots per circuit, so a run spends that many on each distinct
-circuit and the total drops by the same factor. What the old total bought was
-re-measuring circuits already measured. Sharing a sample between groups leaves the
-estimate unbiased, because a group’s subcircuits are multiplied together while the groups
-themselves are summed, and no group reads one circuit twice. Measured over 15 seeds on
-the three-piece chain, the deduplicated estimator’s error was <em>smaller</em> than the
-undeduplicated one’s at the same shots per circuit, and six times smaller at an equal
-total shot budget, because the quasiprobability coefficients come in signed pairs whose
-variance contributions largely cancel.</p>
-<p><code class="docutils literal notranslate"><span class="pre">CutExperiment.num_circuits</span></code> still counts the circuits the decomposition calls for.
-<code class="docutils literal notranslate"><span class="pre">estimate_run()</span></code> counts what is actually submitted. Experiments whose wire cuts
-communicate are unaffected; their first wave already shares circuits between the groups
-that differ only in the label they answer.</p>
-</section>
-<section id="configuring-cut-finding-options">
-<h2>Configuring cut finding options<a class="headerlink" href="#configuring-cut-finding-options" title="Link to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">CutOptions</span></code> also carries the options that <code class="docutils literal notranslate"><span class="pre">find_cuts</span></code> uses to steer the partitioner.
-These are documented on the <a class="reference internal" href="AutomaticCuts.html"><span class="doc">automatic cut finding</span></a> page, and the defaults are
-<code class="docutils literal notranslate"><span class="pre">CutOptions.finder_num_partitions</span> <span class="pre">=</span> <span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">CutOptions.finder_cut_mode</span> <span class="pre">=</span> <span class="pre">&quot;wire&quot;</span></code>,
-<code class="docutils literal notranslate"><span class="pre">CutOptions.finder_candidates</span> <span class="pre">=</span> <span class="pre">5</span></code>, <code class="docutils literal notranslate"><span class="pre">CutOptions.finder_max_qubits</span> <span class="pre">=</span> <span class="pre">None</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">CutOptions.finder_seed</span> <span class="pre">=</span> <span class="pre">0</span></code>.</p>
-<p><code class="docutils literal notranslate"><span class="pre">finder_num_partitions</span></code> and <code class="docutils literal notranslate"><span class="pre">finder_max_qubits</span></code> control the amount and size of the partitions,
-<code class="docutils literal notranslate"><span class="pre">finder_cut_mode</span></code> controls whether to place wire cuts, gate cuts or both, and
-<code class="docutils literal notranslate"><span class="pre">finder_candidates</span></code> controls how many different partitionings to test before picking the cheapest.
-The seeds are fixed, so the finder is deterministic and reproducible.</p>
+<section id="finding-cuts">
+<h2>Finding cuts<a class="headerlink" href="#finding-cuts" title="Link to this heading">#</a></h2>
+<p>These are read by <code class="docutils literal notranslate"><span class="pre">find_cuts</span></code>. See <a class="reference internal" href="AutomaticCuts.html"><span class="doc">Automatic cuts</span></a>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 12.0%" />
+<col style="width: 22.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Values</p></th>
+<th class="head"><p>What it does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finder_num_partitions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>an integer, at least 1, or <code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>How many pieces to cut the circuit into. With neither this nor
+<code class="docutils literal notranslate"><span class="pre">finder_max_qubits</span></code> set, the finder cuts it in two.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finder_max_qubits</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>an integer, a list with one integer per piece, or <code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
+<td><p>The most qubits a piece may have.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">finder_cut_mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;wire&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;gate&quot;</span></code></p></td>
+<td><p>Which kinds of cut the finder may place.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finder_candidates</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">5</span></code></p></td>
+<td><p>an integer, at least 1</p></td>
+<td><p>How many candidate partitions to cost before keeping the cheapest.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
 </section>
 
@@ -655,12 +587,9 @@ The seeds are fixed, so the finder is deterministic and reproducible.</p>
   </div>
   <nav id="pst-page-toc-nav" class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#merging-gates-on-the-same-qubit-pair">Merging gates on the same qubit pair</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cutting-parallel-rotation-gates-together">Cutting parallel rotation gates together</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#wire-cuts-with-one-way-classical-communication">Wire cuts with one-way classical communication</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling-instead-of-enumerating">Sampling instead of enumerating</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#submitting-each-distinct-circuit-once">Submitting each distinct circuit once</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuring-cut-finding-options">Configuring cut finding options</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#decompositions">Decompositions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#building-the-experiment">Building the experiment</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#finding-cuts">Finding cuts</a></li>
 </ul>
   </nav></div>
 

@@ -43,7 +43,7 @@
 
     <script src="../_static/jquery.js?v=5d32c60e"></script>
     <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../_static/documentation_options.js?v=39631455"></script>
+    <script src="../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,11 +57,11 @@
     <link rel="icon" href="../_static/qcut-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Reconstructing a Probability Distribution" href="Probability_reconstruction.html" />
+    <link rel="next" title="Cutting gates with an ancilla on each side" href="Hadamard_test_derivation.html" />
     <link rel="prev" title="Deriving a QPD for an arbitrary two-qubit gate" href="General_2q_derivation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -175,9 +175,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="current nav bd-sidenav">
@@ -196,6 +196,7 @@
 <li class="toctree-l2"><a class="reference internal" href="SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -495,7 +496,7 @@ R_{ij}(\pm\pi/2) = \frac{I^{\otimes n} \mp i\, Z^{\otimes T_{ij}}}{\sqrt 2},
 </section>
 <section id="relation-to-consolidation">
 <h2>Relation to consolidation<a class="headerlink" href="#relation-to-consolidation" title="Link to this heading">#</a></h2>
-<p><a class="reference internal" href="../Options.html"><span class="std std-doc">Merging gates on the same qubit pair</span></a> and joint cutting are different optimisations that mostly compose. Consolidation merges gates that act on the <strong>same</strong> pair one after another, turning several cuts into one. Joint cutting groups gates on <strong>disjoint</strong> pairs that act at the same time, turning several cuts into one decomposition.</p>
+<p><a class="reference internal" href="../Options.html"><span class="std std-doc">Consolidation</span></a> and joint cutting are different optimisations that mostly compose. Consolidation merges gates that act on the <strong>same</strong> pair one after another, turning several cuts into one. Joint cutting groups gates on <strong>disjoint</strong> pairs that act at the same time, turning several cuts into one decomposition.</p>
 <p>They do conflict in one case. Merging a run of gates about <em>different</em> axes composes them into a generic two-qubit unitary, which is no longer a single-axis rotation and so can no longer join a bundle. Cutting them separately and bundling each with its parallel partners can then be cheaper than merging. Two examples on four qubits, with pair <span class="math notranslate nohighlight">\((0,2)\)</span> carrying the run and pair <span class="math notranslate nohighlight">\((1,3)\)</span> a parallel partner:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -551,11 +552,11 @@ R_{ij}(\pm\pi/2) = \frac{I^{\otimes n} \mp i\, Z^{\otimes T_{ij}}}{\sqrt 2},
       </div>
     </a>
     <a class="right-next"
-       href="Probability_reconstruction.html"
+       href="Hadamard_test_derivation.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Reconstructing a Probability Distribution</p>
+        <p class="prev-next-title">Cutting gates with an ancilla on each side</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

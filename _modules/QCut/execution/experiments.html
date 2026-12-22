@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -347,12 +348,15 @@
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.qpd_locc</span><span class="w"> </span><span class="kn">import</span> <span class="n">CommunicationPlan</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.qpd_operations</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">HadamardMarks</span><span class="p">,</span>
     <span class="n">_insert_2qubit_gate_cut_qpd</span><span class="p">,</span>
     <span class="n">_insert_bundle_qpd</span><span class="p">,</span>
+    <span class="n">_insert_hadamard_qpd</span><span class="p">,</span>
     <span class="n">_insert_wire_cut_qpd</span><span class="p">,</span>
+    <span class="n">_mark_of</span><span class="p">,</span>
+    <span class="n">bundle_term_count</span><span class="p">,</span>
     <span class="n">coupling_filter</span><span class="p">,</span>
     <span class="n">get_qpd_combinations</span><span class="p">,</span>
-    <span class="n">qpd_for_bundle</span><span class="p">,</span>
     <span class="n">sample_qpd_combinations</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.transpilation.basis_transform</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -472,6 +476,48 @@
     <span class="k">return</span> <span class="n">transpiled</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_in_basis</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">basis</span><span class="p">,</span> <span class="n">cache</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;:func:`_transpiled` for one side&#39;s operation, or for each of a tuple of them.</span>
+
+<span class="sd">    A tuple is cached too, so each group gets the same translated tuple, which is what</span>
+<span class="sd">    lets :func:`_build_plan`&#39;s keys tell operations apart by identity.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_transpiled</span><span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">basis</span><span class="p">,</span> <span class="n">cache</span><span class="p">)</span>
+    <span class="n">hit</span> <span class="o">=</span> <span class="n">cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="n">op</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">hit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">hit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="n">op</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">hit</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">translated</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">_transpiled</span><span class="p">(</span><span class="n">block</span><span class="p">,</span> <span class="n">basis</span><span class="p">,</span> <span class="n">cache</span><span class="p">)</span> <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">op</span><span class="p">)</span>
+    <span class="n">cache</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">op</span><span class="p">)]</span> <span class="o">=</span> <span class="p">(</span><span class="n">op</span><span class="p">,</span> <span class="n">translated</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">translated</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_build_plan</span><span class="p">(</span><span class="n">placeholder_ops</span><span class="p">,</span> <span class="n">bundle_of_cut</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Which term entries decide a subcircuit&#39;s experiment circuit.</span>
+
+<span class="sd">    Those are, for each of its placeholders, its bundle&#39;s term on the placeholder&#39;s</span>
+<span class="sd">    side, as ``(anchor, &quot;op_0&quot; or &quot;op_1&quot;)`` without repeats. Other cuts do not enter, so</span>
+<span class="sd">    groups that differ only elsewhere can share the circuit. None if a placeholder is</span>
+<span class="sd">    not recognised, and the subcircuit is then built afresh for every group.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">plan</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">instruction</span> <span class="ow">in</span> <span class="n">placeholder_ops</span><span class="p">:</span>
+        <span class="n">parsed</span> <span class="o">=</span> <span class="n">parse_placeholder</span><span class="p">(</span><span class="n">instruction</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">parsed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">bundle</span> <span class="o">=</span> <span class="n">bundle_of_cut</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">parsed</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="k">if</span> <span class="n">bundle</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">side</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">b</span> <span class="k">for</span> <span class="n">b</span><span class="p">,</span> <span class="n">members</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bundle</span><span class="o">.</span><span class="n">layout</span><span class="p">)</span> <span class="k">if</span> <span class="n">parsed</span> <span class="ow">in</span> <span class="n">members</span><span class="p">),</span>
+            <span class="n">parsed</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+        <span class="p">)</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="p">(</span><span class="n">bundle</span><span class="o">.</span><span class="n">anchor</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;op_</span><span class="si">{</span><span class="n">side</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">entry</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">plan</span><span class="p">:</span>
+            <span class="n">plan</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">plan</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_build_experiment_circuit</span><span class="p">(</span>
     <span class="n">circ</span><span class="p">:</span> <span class="n">QuantumCircuit</span><span class="p">,</span>
     <span class="n">placeholder_ops</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
@@ -505,6 +551,7 @@
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">subcircuit</span> <span class="o">=</span> <span class="n">circ</span><span class="o">.</span><span class="n">copy_empty_like</span><span class="p">()</span>
     <span class="n">subcircuit</span><span class="o">.</span><span class="n">_data</span> <span class="o">=</span> <span class="n">circ</span><span class="o">.</span><span class="n">_data</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">copy_instructions</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">marks</span> <span class="o">=</span> <span class="n">HadamardMarks</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="n">placeholder_ops</span><span class="p">)</span>
     <span class="n">offset</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">classical_bit_index</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">qpd_qubits</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># store the qubit indices of qubits used for qpd</span>
@@ -522,7 +569,7 @@
         <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">instruction</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">subcircuit</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
     <span class="p">}</span>
     <span class="n">placeholders_here</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">placeholder_ops</span><span class="p">:</span>
+    <span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="n">placeholder_ops</span><span class="p">,</span> <span class="o">*</span><span class="n">marks</span><span class="o">.</span><span class="n">instructions</span><span class="p">]:</span>
         <span class="k">if</span> <span class="n">op</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">position</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">&quot;Placeholder &#39;</span><span class="si">{</span><span class="n">op</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&#39; is missing from its &quot;</span>
@@ -534,8 +581,22 @@
 
     <span class="k">for</span> <span class="n">ind</span><span class="p">,</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">placeholders_here</span><span class="p">:</span>
         <span class="n">parsed</span> <span class="o">=</span> <span class="n">parse_placeholder</span><span class="p">(</span><span class="n">op</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-        <span class="n">bundle</span> <span class="o">=</span> <span class="n">bundle_of_cut</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">parsed</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">parsed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">if</span> <span class="n">bundle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">bundle</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">&quot;single&quot;</span><span class="p">:</span>
+        <span class="n">mark</span> <span class="o">=</span> <span class="n">_mark_of</span><span class="p">(</span><span class="n">op</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+        <span class="n">cut</span> <span class="o">=</span> <span class="n">parsed</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">parsed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">mark</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">mark</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">bundle</span> <span class="o">=</span> <span class="n">bundle_of_cut</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cut</span><span class="p">)</span> <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">bundle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">bundle</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;hadamard&quot;</span><span class="p">:</span>
+            <span class="n">offset</span><span class="p">,</span> <span class="n">classical_bit_index</span> <span class="o">=</span> <span class="n">_insert_hadamard_qpd</span><span class="p">(</span>
+                <span class="n">ind</span><span class="p">,</span>
+                <span class="n">op</span><span class="p">,</span>
+                <span class="n">subcircuit</span><span class="p">,</span>
+                <span class="n">offset</span><span class="p">,</span>
+                <span class="n">qpd</span><span class="p">,</span>
+                <span class="n">bundle</span><span class="p">,</span>
+                <span class="n">marks</span><span class="p">,</span>
+                <span class="n">classical_bit_index</span><span class="p">,</span>
+            <span class="p">)</span>
+
+        <span class="k">elif</span> <span class="n">bundle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">bundle</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">&quot;single&quot;</span><span class="p">:</span>
             <span class="n">offset</span><span class="p">,</span> <span class="n">classical_bit_index</span> <span class="o">=</span> <span class="n">_insert_bundle_qpd</span><span class="p">(</span>
                 <span class="n">ind</span><span class="p">,</span>
                 <span class="n">op</span><span class="p">,</span>
@@ -698,8 +759,8 @@
 
     <span class="c1"># Enumerating every combination costs the product of the per-bundle term counts, so</span>
     <span class="c1"># past a threshold the decomposition is sampled instead. Both paths must agree with</span>
-    <span class="c1"># qpd_for_bundle on the term counts, or the coefficients and the combinations would</span>
-    <span class="c1"># not line up.</span>
+    <span class="c1"># bundle_term_count on the term counts, or the coefficients and the combinations</span>
+    <span class="c1"># would not line up.</span>
     <span class="n">options</span> <span class="o">=</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">options</span>
     <span class="c1"># A bundle wider than one cut has two-qubit gates in its terms, and those go in</span>
     <span class="c1"># after transpilation, so they are only runnable where the device couples the wires</span>
@@ -717,7 +778,7 @@
     <span class="n">placeholders</span> <span class="o">=</span> <span class="n">locate_placeholders</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
     <span class="n">exact_groups</span> <span class="o">=</span> <span class="mi">1</span>
     <span class="k">for</span> <span class="n">bundle</span> <span class="ow">in</span> <span class="n">bundles</span><span class="p">:</span>
-        <span class="n">exact_groups</span> <span class="o">*=</span> <span class="nb">len</span><span class="p">(</span><span class="n">qpd_for_bundle</span><span class="p">(</span><span class="n">bundle</span><span class="p">,</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">cut_locations</span><span class="p">))</span>
+        <span class="n">exact_groups</span> <span class="o">*=</span> <span class="n">bundle_term_count</span><span class="p">(</span><span class="n">bundle</span><span class="p">,</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">cut_locations</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">options</span><span class="o">.</span><span class="n">should_sample</span><span class="p">(</span><span class="n">exact_groups</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">options</span><span class="o">.</span><span class="n">seed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -752,6 +813,13 @@
     <span class="n">group_labels</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">group_keys</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">placeholder_locations</span> <span class="o">=</span> <span class="n">_get_placeholder_locations</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
+    <span class="c1"># Groups are a product over the cuts, but a subcircuit only sees the cuts touching</span>
+    <span class="c1"># it, so most groups can reuse a circuit another group built. It is keyed by the</span>
+    <span class="c1"># observable subcircuit and the ids of the operations its plan reads. Every one of</span>
+    <span class="c1"># those is held for the whole loop, by the QPD lists or the basis cache, so no id is</span>
+    <span class="c1"># reused while the key is in use.</span>
+    <span class="n">plans</span> <span class="o">=</span> <span class="p">[</span><span class="n">_build_plan</span><span class="p">(</span><span class="n">ops</span><span class="p">,</span> <span class="n">bundle_of_cut</span><span class="p">)</span> <span class="k">for</span> <span class="n">ops</span> <span class="ow">in</span> <span class="n">placeholder_locations</span><span class="p">]</span>
+    <span class="n">built</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">id_meas_experiment_index</span><span class="p">,</span> <span class="n">qpd</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span>
         <span class="n">qpd_combinations</span>
     <span class="p">):</span>  <span class="c1"># loop through all</span>
@@ -785,8 +853,8 @@
                 <span class="k">if</span> <span class="n">sub</span><span class="p">[</span><span class="s2">&quot;op_0&quot;</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span>
                 <span class="k">else</span> <span class="p">{</span>
                     <span class="o">**</span><span class="n">sub</span><span class="p">,</span>
-                    <span class="s2">&quot;op_0&quot;</span><span class="p">:</span> <span class="n">_transpiled</span><span class="p">(</span><span class="n">sub</span><span class="p">[</span><span class="s2">&quot;op_0&quot;</span><span class="p">],</span> <span class="n">basis</span><span class="p">,</span> <span class="n">transpile_cache</span><span class="p">),</span>
-                    <span class="s2">&quot;op_1&quot;</span><span class="p">:</span> <span class="n">_transpiled</span><span class="p">(</span><span class="n">sub</span><span class="p">[</span><span class="s2">&quot;op_1&quot;</span><span class="p">],</span> <span class="n">basis</span><span class="p">,</span> <span class="n">transpile_cache</span><span class="p">),</span>
+                    <span class="s2">&quot;op_0&quot;</span><span class="p">:</span> <span class="n">_in_basis</span><span class="p">(</span><span class="n">sub</span><span class="p">[</span><span class="s2">&quot;op_0&quot;</span><span class="p">],</span> <span class="n">basis</span><span class="p">,</span> <span class="n">transpile_cache</span><span class="p">),</span>
+                    <span class="s2">&quot;op_1&quot;</span><span class="p">:</span> <span class="n">_in_basis</span><span class="p">(</span><span class="n">sub</span><span class="p">[</span><span class="s2">&quot;op_1&quot;</span><span class="p">],</span> <span class="n">basis</span><span class="p">,</span> <span class="n">transpile_cache</span><span class="p">),</span>
                 <span class="p">}</span>
                 <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="n">qpd</span>
             <span class="p">)</span>
@@ -796,13 +864,20 @@
         <span class="k">for</span> <span class="n">obs_index</span><span class="p">,</span> <span class="n">obs_set</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">obs_subcircuits</span><span class="p">):</span>
             <span class="n">cur_set_circuits</span> <span class="o">=</span> <span class="p">{}</span>
             <span class="k">for</span> <span class="n">id_meas_subcircuit_index</span><span class="p">,</span> <span class="n">circ</span> <span class="ow">in</span> <span class="n">obs_set</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-                <span class="n">subcircuit</span><span class="p">,</span> <span class="n">bits</span><span class="p">,</span> <span class="n">labels_here</span> <span class="o">=</span> <span class="n">_build_experiment_circuit</span><span class="p">(</span>
-                    <span class="n">circ</span><span class="p">,</span>
-                    <span class="n">placeholder_locations</span><span class="p">[</span><span class="n">id_meas_subcircuit_index</span><span class="p">],</span>
-                    <span class="n">qpd</span><span class="p">,</span>
-                    <span class="n">bundle_of_cut</span><span class="p">,</span>
-                    <span class="n">placeholders</span><span class="p">,</span>
-                <span class="p">)</span>
+                <span class="n">ops</span> <span class="o">=</span> <span class="n">placeholder_locations</span><span class="p">[</span><span class="n">id_meas_subcircuit_index</span><span class="p">]</span>
+                <span class="n">plan</span> <span class="o">=</span> <span class="n">plans</span><span class="p">[</span><span class="n">id_meas_subcircuit_index</span><span class="p">]</span>
+                <span class="n">build_key</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="n">hit</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="n">plan</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">build_key</span> <span class="o">=</span> <span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="n">circ</span><span class="p">),</span> <span class="o">*</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">qpd</span><span class="p">[</span><span class="n">a</span><span class="p">][</span><span class="n">side</span><span class="p">])</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">side</span> <span class="ow">in</span> <span class="n">plan</span><span class="p">])</span>
+                    <span class="n">hit</span> <span class="o">=</span> <span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">build_key</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">hit</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">hit</span> <span class="o">=</span> <span class="n">_build_experiment_circuit</span><span class="p">(</span>
+                        <span class="n">circ</span><span class="p">,</span> <span class="n">ops</span><span class="p">,</span> <span class="n">qpd</span><span class="p">,</span> <span class="n">bundle_of_cut</span><span class="p">,</span> <span class="n">placeholders</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="n">build_key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">built</span><span class="p">[</span><span class="n">build_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">hit</span>
+                <span class="n">subcircuit</span><span class="p">,</span> <span class="n">bits</span><span class="p">,</span> <span class="n">labels_here</span> <span class="o">=</span> <span class="n">hit</span>
                 <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">id_meas_experiment_index</span><span class="p">,</span> <span class="n">obs_index</span><span class="p">,</span> <span class="n">id_meas_subcircuit_index</span><span class="p">)</span>
                 <span class="n">qpd_bits</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">bits</span>
                 <span class="n">cur_set_circuits</span><span class="p">[</span><span class="n">id_meas_subcircuit_index</span><span class="p">]</span> <span class="o">=</span> <span class="n">subcircuit</span>

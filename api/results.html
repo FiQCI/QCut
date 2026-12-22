@@ -43,7 +43,7 @@
 
     <script src="../_static/jquery.js?v=5d32c60e"></script>
     <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../_static/documentation_options.js?v=39631455"></script>
+    <script src="../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -61,7 +61,7 @@
     <link rel="prev" title="Experiments and execution" href="experiments.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -175,9 +175,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -196,6 +196,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -382,6 +383,7 @@
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.index"><code class="docutils literal notranslate"><span class="pre">CircuitResult.index</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.scale"><code class="docutils literal notranslate"><span class="pre">CircuitResult.scale</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.label_filter"><code class="docutils literal notranslate"><span class="pre">CircuitResult.label_filter</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.shots"><code class="docutils literal notranslate"><span class="pre">CircuitResult.shots</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.raw_counts"><code class="docutils literal notranslate"><span class="pre">CircuitResult.raw_counts()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.counts"><code class="docutils literal notranslate"><span class="pre">CircuitResult.counts()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.__init__"><code class="docutils literal notranslate"><span class="pre">CircuitResult.__init__()</span></code></a></li>
@@ -468,17 +470,19 @@ sampler returned rather than counts taken out of it. Call
 
 <dl class="py class">
 <dt class="sig sig-object py" id="QCut.CircuitResult">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">QCut.</span></span><span class="sig-name descname"><span class="pre">CircuitResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/QCut/job/cutresult.html#CircuitResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#QCut.CircuitResult" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">QCut.</span></span><span class="sig-name descname"><span class="pre">CircuitResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/QCut/job/cutresult.html#CircuitResult"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#QCut.CircuitResult" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>One subcircuit’s result within one group, before it is turned into counts.</p>
 <p>Holds what the backend or the sampler handed back rather than counts taken out of
 it, so running an experiment does no arithmetic of its own and the estimate can be
 recomputed from the same results.</p>
 <p><code class="docutils literal notranslate"><span class="pre">scale</span></code> brings the circuit back to the nominal shot count, since a batch runs at
-whatever its own circuits asked for. <code class="docutils literal notranslate"><span class="pre">label_filter</span></code> is the communicating wire
-cuts’ selection: several groups share one measuring circuit and each keeps only the
-shots carrying the label it answers, so the selection belongs to the group’s own
-result rather than to the circuit they all read.</p>
+whatever its own circuits asked for. <code class="docutils literal notranslate"><span class="pre">shots</span></code> is what the circuit was submitted
+at: a backend that returns fewer, such as one discarding heralded shots, has its
+counts scaled up to it. <code class="docutils literal notranslate"><span class="pre">label_filter</span></code> is the communicating wire cuts’ selection:
+several groups share one measuring circuit and each keeps only the shots carrying
+the label it answers, so the selection belongs to the group’s own result rather
+than to the circuit they all read.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="QCut.CircuitResult.result">
 <span class="sig-name descname"><span class="pre">result</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">object</span></span><a class="headerlink" href="#QCut.CircuitResult.result" title="Link to this definition">#</a></dt>
@@ -499,6 +503,11 @@ result rather than to the circuit they all read.</p>
 <span class="sig-name descname"><span class="pre">label_filter</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#QCut.CircuitResult.label_filter" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="QCut.CircuitResult.shots">
+<span class="sig-name descname"><span class="pre">shots</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#QCut.CircuitResult.shots" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="QCut.CircuitResult.raw_counts">
 <span class="sig-name descname"><span class="pre">raw_counts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../_modules/QCut/job/cutresult.html#CircuitResult.raw_counts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#QCut.CircuitResult.raw_counts" title="Link to this definition">#</a></dt>
@@ -513,7 +522,7 @@ result rather than to the circuit they all read.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="QCut.CircuitResult.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#QCut.CircuitResult.__init__" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#QCut.CircuitResult.__init__" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -569,7 +578,8 @@ error is at most</p>
 decomposition was sampled, <span class="math notranslate nohighlight">\(D\)</span> being the number of draws. This is the
 stratified-sampling variance with each group’s variance taken at its largest, see
 arXiv:2602.11245. An observable <span class="math notranslate nohighlight">\(\sum_j a_j P_j\)</span> gets
-<span class="math notranslate nohighlight">\(\sum_j |a_j|\)</span> times that.</p>
+<span class="math notranslate nohighlight">\(\sum_j |a_j|\)</span> times that. Where a backend returned fewer shots than were
+submitted, <span class="math notranslate nohighlight">\(n\)</span> is reduced by the smallest share any circuit got back.</p>
 <p>It covers sampling error only, not device noise or bias.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -965,6 +975,7 @@ first. <code class="docutils literal notranslate"><span class="pre">None</span><
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.index"><code class="docutils literal notranslate"><span class="pre">CircuitResult.index</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.scale"><code class="docutils literal notranslate"><span class="pre">CircuitResult.scale</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.label_filter"><code class="docutils literal notranslate"><span class="pre">CircuitResult.label_filter</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.shots"><code class="docutils literal notranslate"><span class="pre">CircuitResult.shots</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.raw_counts"><code class="docutils literal notranslate"><span class="pre">CircuitResult.raw_counts()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.counts"><code class="docutils literal notranslate"><span class="pre">CircuitResult.counts()</span></code></a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#QCut.CircuitResult.__init__"><code class="docutils literal notranslate"><span class="pre">CircuitResult.__init__()</span></code></a></li>

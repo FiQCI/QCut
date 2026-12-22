@@ -42,7 +42,7 @@
 
     <script src="../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -367,6 +368,12 @@
 <span class="c1">#: Smallest block ``&quot;auto&quot;`` will use classical communication for.</span>
 <span class="n">MIN_COMMUNICATING_BLOCK</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2</span>
 
+<span class="c1">#: When to cut gates with an ancilla on each side. ``True`` cuts every pair of</span>
+<span class="c1">#: subcircuits joined by gate cuts that way, ``False`` never does, and ``&quot;auto&quot;`` only</span>
+<span class="c1">#: where it costs strictly less than the cuts would without ancillas and the ancillas</span>
+<span class="c1">#: fit the qubit budget.</span>
+<span class="n">AncillaStrategy</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;auto&quot;</span><span class="p">]</span> <span class="o">|</span> <span class="nb">bool</span>
+
 <span class="c1"># What types of cuts the cut finder will consider. ``&quot;both&quot;`` considers wire and gate</span>
 <span class="c1"># cuts, ``&quot;wire&quot;`` considers only wire cuts, and ``&quot;gate&quot;`` considers only gate cuts.</span>
 <span class="n">FinderCutMode</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;both&quot;</span><span class="p">,</span> <span class="s2">&quot;wire&quot;</span><span class="p">,</span> <span class="s2">&quot;gate&quot;</span><span class="p">]</span>
@@ -394,6 +401,10 @@
 <span class="sd">    to ``2**(n+1) - 1``. It makes those experiments run in two phases, since the state</span>
 <span class="sd">    one side prepares depends on what the other measured. See</span>
 <span class="sd">    :data:`CommunicationStrategy`.</span>
+
+<span class="sd">    ``ancilla_gate_cuts`` cuts all gates between two subcircuits together, with one</span>
+<span class="sd">    extra qubit on each side, which gives the optimal gamma for any two-qubit gate and</span>
+<span class="sd">    lets gates that are not parallel share a decomposition. See :data:`AncillaStrategy`.</span>
 
 <span class="sd">    ``expansion`` decides how the decomposition becomes experiment circuits, see</span>
 <span class="sd">    :data:`ExpansionStrategy`. Under ``&quot;auto&quot;``, ``max_exact_groups`` is the largest</span>
@@ -426,6 +437,7 @@
     <span class="n">consolidate</span><span class="p">:</span> <span class="n">ConsolidateStrategy</span> <span class="o">|</span> <span class="nb">bool</span> <span class="o">=</span> <span class="s2">&quot;auto&quot;</span>
     <span class="n">joint_rotation_cuts</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
     <span class="n">wire_cut_communication</span><span class="p">:</span> <span class="n">CommunicationStrategy</span> <span class="o">|</span> <span class="nb">bool</span> <span class="o">=</span> <span class="s2">&quot;auto&quot;</span>
+    <span class="n">ancilla_gate_cuts</span><span class="p">:</span> <span class="n">AncillaStrategy</span> <span class="o">=</span> <span class="s2">&quot;auto&quot;</span>
     <span class="n">expansion</span><span class="p">:</span> <span class="n">ExpansionStrategy</span> <span class="o">=</span> <span class="s2">&quot;auto&quot;</span>
     <span class="n">max_exact_groups</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1000</span>
     <span class="n">num_samples</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -448,6 +460,11 @@
                 <span class="sa">f</span><span class="s2">&quot;unknown wire_cut_communication strategy &quot;</span>
                 <span class="sa">f</span><span class="s2">&quot;&#39;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">wire_cut_communication</span><span class="si">}</span><span class="s2">&#39;, expected one of &#39;auto&#39;, &#39;always&#39;, &quot;</span>
                 <span class="s2">&quot;&#39;never&#39;, True, False&quot;</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ancilla_gate_cuts</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">&quot;unknown ancilla_gate_cuts strategy &#39;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">ancilla_gate_cuts</span><span class="si">}</span><span class="s2">&#39;, &quot;</span>
+                <span class="s2">&quot;expected one of &#39;auto&#39;, True, False&quot;</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">expansion</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;auto&quot;</span><span class="p">,</span> <span class="s2">&quot;exact&quot;</span><span class="p">,</span> <span class="s2">&quot;sample&quot;</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>

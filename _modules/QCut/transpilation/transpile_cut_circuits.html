@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -333,13 +334,27 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span><span class="p">,</span> <span class="n">transpile</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gate</span><span class="p">,</span> <span class="n">Instruction</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.circuit.library</span><span class="w"> </span><span class="kn">import</span> <span class="n">get_standard_gate_name_mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.transpiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">PassManager</span><span class="p">,</span> <span class="n">Target</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qiskit.transpiler</span><span class="w"> </span><span class="kn">import</span> <span class="n">InstructionProperties</span><span class="p">,</span> <span class="n">PassManager</span><span class="p">,</span> <span class="n">Target</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.errors.qcuterror</span><span class="w"> </span><span class="kn">import</span> <span class="n">QCutError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.model.cutcircuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">CutCircuit</span><span class="p">,</span> <span class="n">CutExperiment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.model.cutlocation</span><span class="w"> </span><span class="kn">import</span> <span class="n">CutLocation</span><span class="p">,</span> <span class="n">SingleQubitCutLocation</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.bundle</span><span class="w"> </span><span class="kn">import</span> <span class="n">locate_placeholders</span><span class="p">,</span> <span class="n">plan_bundles</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.bundle</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ANCILLA_PREFIX</span><span class="p">,</span>
+    <span class="n">STAND_IN</span><span class="p">,</span>
+    <span class="n">STAND_IN_ANCILLA</span><span class="p">,</span>
+    <span class="n">STAND_IN_DATA</span><span class="p">,</span>
+    <span class="n">locate_ancillas</span><span class="p">,</span>
+    <span class="n">locate_placeholders</span><span class="p">,</span>
+    <span class="n">plan_bundles</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.transpilation.move_routing</span><span class="w"> </span><span class="kn">import</span> <span class="n">move_route</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">QCut.transpilation.stand_ins</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">add_stand_ins</span><span class="p">,</span>
+    <span class="n">claim_stand_ins</span><span class="p">,</span>
+    <span class="n">fence_names</span><span class="p">,</span>
+    <span class="n">stand_in_cuts</span><span class="p">,</span>
+<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.utils.backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_resonator_backend</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.utils.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">MarkerSpan</span><span class="p">,</span>
@@ -394,9 +409,32 @@
         <span class="n">fits</span><span class="o">=</span><span class="k">lambda</span> <span class="n">bundle</span><span class="p">:</span> <span class="n">bundle</span><span class="o">.</span><span class="n">size</span> <span class="o">&lt;=</span> <span class="n">WIDEST_BLOCK_MARKER</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">placeholders</span> <span class="o">=</span> <span class="n">locate_placeholders</span><span class="p">(</span><span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">)</span>
+    <span class="n">ancillas</span> <span class="o">=</span> <span class="n">locate_ancillas</span><span class="p">(</span><span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">)</span>
     <span class="n">spans</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">MarkerSpan</span><span class="p">]]</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">members</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">order</span><span class="p">,</span> <span class="n">bundle</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bundles</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">bundle</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">&quot;hadamard&quot;</span><span class="p">:</span>
+            <span class="c1"># One two-qubit block per cut, on its ancilla and its own qubit.</span>
+            <span class="k">for</span> <span class="n">side</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bundle</span><span class="o">.</span><span class="n">layout</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">position</span><span class="p">,</span> <span class="n">member</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">group</span><span class="p">):</span>
+                    <span class="n">placeholder</span> <span class="o">=</span> <span class="n">placeholders</span><span class="p">[</span><span class="n">member</span><span class="p">]</span>
+                    <span class="n">owner</span> <span class="o">=</span> <span class="n">placeholder</span><span class="o">.</span><span class="n">subcircuit</span>
+                    <span class="n">ancilla</span> <span class="o">=</span> <span class="n">ancillas</span><span class="p">[(</span><span class="n">member</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">owner</span><span class="p">)]</span>
+                    <span class="n">subcircuit</span> <span class="o">=</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">[</span><span class="n">owner</span><span class="p">]</span>
+                    <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">BLOCK_MARKER</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">side</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">position</span><span class="si">}</span><span class="s2">&quot;</span>
+                    <span class="n">spans</span><span class="p">[</span><span class="n">owner</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="n">MarkerSpan</span><span class="p">(</span>
+                            <span class="n">name</span><span class="p">,</span>
+                            <span class="p">(</span><span class="n">ancilla</span><span class="o">.</span><span class="n">qubit</span><span class="p">,</span> <span class="n">placeholder</span><span class="o">.</span><span class="n">qubit</span><span class="p">),</span>
+                            <span class="p">(</span><span class="n">ancilla</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">placeholder</span><span class="o">.</span><span class="n">index</span><span class="p">),</span>
+                            <span class="n">placeholder</span><span class="o">.</span><span class="n">index</span><span class="p">,</span>
+                        <span class="p">)</span>
+                    <span class="p">)</span>
+                    <span class="n">members</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+                        <span class="n">subcircuit</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">ancilla</span><span class="o">.</span><span class="n">index</span><span class="p">]</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                        <span class="n">subcircuit</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">placeholder</span><span class="o">.</span><span class="n">index</span><span class="p">]</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                    <span class="p">]</span>
+            <span class="k">continue</span>
         <span class="k">if</span> <span class="n">bundle</span><span class="o">.</span><span class="n">size</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
             <span class="k">continue</span>
         <span class="k">for</span> <span class="n">side</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bundle</span><span class="o">.</span><span class="n">layout</span><span class="p">):</span>
@@ -416,7 +454,101 @@
     <span class="k">return</span> <span class="n">spans</span><span class="p">,</span> <span class="n">members</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_add_block_gates</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">coupling_map</span><span class="p">,</span> <span class="n">members</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_ancillas</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">,</span> <span class="n">backend</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">QuantumCircuit</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Drop the ancilla groups routing left uncoupled from a qubit they control.</span>
+
+<span class="sd">    An ancilla&#39;s blocks go in after transpiling, so they only run where the device</span>
+<span class="sd">    couples the ancilla to each cut&#39;s qubit. Routing them as one marker per cut makes</span>
+<span class="sd">    that so on the plain qiskit path, and a CZ stand-in per cut does through IQM&#39;s</span>
+<span class="sd">    transpiler, resonator machines included, but neither holds when routing falls back.</span>
+<span class="sd">    A dropped group&#39;s cuts are decomposed without ancillas instead, and its ancillas</span>
+<span class="sd">    stay idle.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        QCutError: a group would be dropped but ``ancilla_gate_cuts`` is True.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.qpd_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">_coupled_pairs</span>
+
+    <span class="n">ancillas</span> <span class="o">=</span> <span class="n">locate_ancillas</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
+    <span class="n">coupled</span> <span class="o">=</span> <span class="n">_coupled_pairs</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span> <span class="k">if</span> <span class="n">ancillas</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">coupled</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">subcircuits</span>
+    <span class="n">placeholders</span> <span class="o">=</span> <span class="n">locate_placeholders</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">pair_of</span><span class="p">(</span><span class="n">cut</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">placeholders</span><span class="p">[(</span><span class="n">cut</span><span class="p">,</span> <span class="n">side</span><span class="p">)]</span><span class="o">.</span><span class="n">subcircuit</span> <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+
+    <span class="n">stand_ins</span> <span class="o">=</span> <span class="n">stand_in_cuts</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
+    <span class="n">stranded</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="k">for</span> <span class="p">(</span><span class="n">cut</span><span class="p">,</span> <span class="n">sub</span><span class="p">),</span> <span class="n">ancilla</span> <span class="ow">in</span> <span class="n">ancillas</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">cut</span><span class="p">,</span> <span class="n">sub</span><span class="p">)</span> <span class="ow">in</span> <span class="n">stand_ins</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+            <span class="n">placeholders</span><span class="p">[(</span><span class="n">cut</span><span class="p">,</span> <span class="n">side</span><span class="p">)]</span>
+            <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">placeholders</span><span class="p">[(</span><span class="n">cut</span><span class="p">,</span> <span class="n">side</span><span class="p">)]</span><span class="o">.</span><span class="n">subcircuit</span> <span class="o">==</span> <span class="n">sub</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="nb">frozenset</span><span class="p">((</span><span class="n">ancilla</span><span class="o">.</span><span class="n">qubit</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">qubit</span><span class="p">))</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">coupled</span><span class="p">:</span>
+            <span class="n">stranded</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">pair_of</span><span class="p">(</span><span class="n">cut</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">stranded</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">subcircuits</span>
+
+    <span class="n">dropped</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">cut</span> <span class="k">for</span> <span class="n">cut</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">ancillas</span> <span class="k">if</span> <span class="n">pair_of</span><span class="p">(</span><span class="n">cut</span><span class="p">)</span> <span class="ow">in</span> <span class="n">stranded</span><span class="p">})</span>
+    <span class="k">if</span> <span class="n">options</span><span class="o">.</span><span class="n">ancilla_gate_cuts</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">&quot;the ancillas of cuts </span><span class="si">{</span><span class="n">dropped</span><span class="si">}</span><span class="s2"> did not end up next to the qubits they &quot;</span>
+            <span class="s2">&quot;control on this backend. Transpile the experiment circuits instead, or &quot;</span>
+            <span class="s2">&quot;set ancilla_gate_cuts=&#39;auto&#39; to cut them without ancillas.&quot;</span>
+        <span class="p">)</span>
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
+        <span class="s2">&quot;Cutting </span><span class="si">%s</span><span class="s2"> without ancillas, since the backend does not couple their &quot;</span>
+        <span class="s2">&quot;ancillas to the qubits they control.&quot;</span><span class="p">,</span>
+        <span class="n">dropped</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="c1"># Removing a stand-in removes a CZ that was never part of the circuit.</span>
+    <span class="k">return</span> <span class="n">_without</span><span class="p">(</span>
+        <span class="n">subcircuits</span><span class="p">,</span>
+        <span class="p">{</span>
+            <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">prefix</span><span class="si">}{</span><span class="n">cut</span><span class="si">}</span><span class="s2">&quot;</span>
+            <span class="k">for</span> <span class="n">cut</span> <span class="ow">in</span> <span class="n">dropped</span>
+            <span class="k">for</span> <span class="n">prefix</span> <span class="ow">in</span> <span class="p">(</span><span class="n">ANCILLA_PREFIX</span><span class="p">,</span> <span class="n">STAND_IN_ANCILLA</span><span class="p">,</span> <span class="n">STAND_IN_DATA</span><span class="p">,</span> <span class="n">STAND_IN</span><span class="p">)</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_without</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">QuantumCircuit</span><span class="p">],</span> <span class="n">names</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Copies of ``subcircuits`` without the instructions called one of ``names``.&quot;&quot;&quot;</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="n">subcircuits</span><span class="p">:</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="n">subcircuit</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">kept</span><span class="o">.</span><span class="n">data</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">kept</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">index</span><span class="p">]</span><span class="o">.</span><span class="n">operation</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+                <span class="n">kept</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">index</span><span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">kept</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pair_properties</span><span class="p">(</span>
+    <span class="n">backend_target</span><span class="p">:</span> <span class="n">Target</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">frozenset</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">InstructionProperties</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;The lowest-error two-qubit gate properties the backend has on each pair.&quot;&quot;&quot;</span>
+    <span class="n">best</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">frozenset</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">InstructionProperties</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">backend_target</span><span class="o">.</span><span class="n">operation_names</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">qargs</span><span class="p">,</span> <span class="n">properties</span> <span class="ow">in</span> <span class="n">backend_target</span><span class="p">[</span><span class="n">name</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">qargs</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">qargs</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">properties</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">properties</span><span class="o">.</span><span class="n">error</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">pair</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">qargs</span><span class="p">)</span>
+            <span class="n">known</span> <span class="o">=</span> <span class="n">best</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">pair</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">known</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">properties</span><span class="o">.</span><span class="n">error</span> <span class="o">&lt;</span> <span class="n">known</span><span class="o">.</span><span class="n">error</span><span class="p">:</span>
+                <span class="n">best</span><span class="p">[</span><span class="n">pair</span><span class="p">]</span> <span class="o">=</span> <span class="n">properties</span>
+    <span class="k">return</span> <span class="n">best</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_add_block_gates</span><span class="p">(</span>
+    <span class="n">target</span><span class="p">,</span> <span class="n">coupling_map</span><span class="p">,</span> <span class="n">members</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span> <span class="n">backend_target</span><span class="p">:</span> <span class="n">Target</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Declare each block marker on both directions of every coupled pair.</span>
 
 <span class="sd">    Both directions, because a device&#39;s coupling map names each pair once and the layout</span>
@@ -424,17 +556,26 @@
 <span class="sd">    right way because it knows the gate is symmetric; a marker is opaque, so an</span>
 <span class="sd">    unsupported orientation is a transpiler error rather than something it can fix.</span>
 
+<span class="sd">    Each pair takes the error of the backend&#39;s best two-qubit gate on it, since that is</span>
+<span class="sd">    what the block becomes. Without it every pair scores the same, and qiskit 2.5&#39;s</span>
+<span class="sd">    layout breaks that tie differently from one run to the next.</span>
+
 <span class="sd">    Without a coupling map every pair is coupled, so the marker is declared global.</span>
+
+<span class="sd">    An ``Instruction`` rather than a ``Gate``: qiskit 2.5&#39;s two-qubit peephole pass</span>
+<span class="sd">    takes the matrix of every two-qubit block of gates, and a marker has none.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">loci</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">coupling_map</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">properties</span> <span class="o">=</span> <span class="n">_pair_properties</span><span class="p">(</span><span class="n">backend_target</span><span class="p">)</span>
         <span class="n">loci</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="ow">in</span> <span class="n">coupling_map</span><span class="o">.</span><span class="n">get_edges</span><span class="p">():</span>
-            <span class="n">loci</span><span class="p">[(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)]</span> <span class="o">=</span> <span class="kc">None</span>
-            <span class="n">loci</span><span class="p">[(</span><span class="n">second</span><span class="p">,</span> <span class="n">first</span><span class="p">)]</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="n">known</span> <span class="o">=</span> <span class="n">properties</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">frozenset</span><span class="p">((</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)))</span>
+            <span class="n">loci</span><span class="p">[(</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">)]</span> <span class="o">=</span> <span class="n">known</span>
+            <span class="n">loci</span><span class="p">[(</span><span class="n">second</span><span class="p">,</span> <span class="n">first</span><span class="p">)]</span> <span class="o">=</span> <span class="n">known</span>
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">members</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">target</span><span class="o">.</span><span class="n">add_instruction</span><span class="p">(</span>
-            <span class="n">Gate</span><span class="p">(</span><span class="n">num_qubits</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="p">[],</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">),</span>
+            <span class="n">Instruction</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="p">[],</span> <span class="n">label</span><span class="o">=</span><span class="n">name</span><span class="p">),</span>
             <span class="n">loci</span><span class="p">,</span>
             <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span>
         <span class="p">)</span>
@@ -558,6 +699,7 @@
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">CutLocation</span><span class="p">):</span>
             <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;cut</span><span class="si">{</span><span class="n">location</span><span class="o">.</span><span class="n">gate_name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">_t_</span><span class="si">{</span><span class="n">ind</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
             <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;cut</span><span class="si">{</span><span class="n">location</span><span class="o">.</span><span class="n">gate_name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span><span class="si">}</span><span class="s2">_c_</span><span class="si">{</span><span class="n">ind</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+            <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">ANCILLA_PREFIX</span><span class="si">}{</span><span class="n">ind</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">SingleQubitCutLocation</span><span class="p">):</span>
             <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Meas_</span><span class="si">{</span><span class="n">ind</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
             <span class="n">add</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Init_</span><span class="si">{</span><span class="n">ind</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
@@ -689,7 +831,7 @@
         <span class="n">basis_gates</span><span class="o">=</span><span class="n">basis_gates</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">custom_gates</span><span class="o">.</span><span class="n">keys</span><span class="p">()),</span>
         <span class="n">custom_name_mapping</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">backend_gates</span><span class="p">,</span> <span class="o">**</span><span class="n">custom_gates</span><span class="p">},</span>
     <span class="p">)</span>
-    <span class="n">block_names</span> <span class="o">=</span> <span class="n">_add_block_gates</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">coupling_map</span><span class="p">,</span> <span class="n">block_members</span><span class="p">)</span>
+    <span class="n">block_names</span> <span class="o">=</span> <span class="n">_add_block_gates</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">coupling_map</span><span class="p">,</span> <span class="n">block_members</span><span class="p">,</span> <span class="n">backend_target</span><span class="p">)</span>
 
     <span class="c1"># Fenced first: a placeholder is a single-qubit gate as far as the transpiler is</span>
     <span class="c1"># concerned, so without barriers it gets commuted past the others and the experiment</span>
@@ -713,8 +855,12 @@
             <span class="n">options</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">&quot;perform_move_routing&quot;</span><span class="p">,</span> <span class="n">is_resonator_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">))</span>
         <span class="p">)</span>
 
-        <span class="k">def</span><span class="w"> </span><span class="nf">route</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">):</span>
+        <span class="n">fences</span> <span class="o">=</span> <span class="n">fence_names</span><span class="p">(</span><span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">route</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="n">stand_ins</span><span class="p">):</span>
             <span class="n">marked</span> <span class="o">=</span> <span class="n">markers_to_barriers</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="n">marker_names</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">stand_ins</span><span class="p">:</span>
+                <span class="n">marked</span> <span class="o">=</span> <span class="n">add_stand_ins</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="n">marked</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">move_routing</span><span class="p">:</span>
                 <span class="k">return</span> <span class="n">move_route</span><span class="p">(</span><span class="n">marked</span><span class="p">,</span> <span class="n">backend</span><span class="p">,</span> <span class="n">iqm_transpile</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span>
             <span class="c1"># Explicitly off, not merely absent: this transpiler defaults it on, and</span>
@@ -725,10 +871,20 @@
                 <span class="n">subcircuit</span><span class="o">.</span><span class="n">num_qubits</span><span class="p">,</span>
             <span class="p">)</span>
 
-        <span class="n">transpiled</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="n">barriers_to_markers</span><span class="p">(</span><span class="n">route</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">),</span> <span class="n">marker_names</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span>
-        <span class="p">]</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">translate</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">):</span>
+            <span class="n">routed</span> <span class="o">=</span> <span class="n">claim_stand_ins</span><span class="p">(</span>
+                <span class="n">barriers_to_markers</span><span class="p">(</span><span class="n">route</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="n">marker_names</span> <span class="o">|</span> <span class="n">fences</span><span class="p">)</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">routed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">routed</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
+                <span class="s2">&quot;routing did not keep a CZ stand-in recognisable, so routing again &quot;</span>
+                <span class="s2">&quot;without them&quot;</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="n">barriers_to_markers</span><span class="p">(</span><span class="n">route</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span> <span class="n">marker_names</span><span class="p">)</span>
+
+        <span class="n">transpiled</span> <span class="o">=</span> <span class="p">[</span><span class="n">translate</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">)</span> <span class="k">for</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">]</span>
+        <span class="n">transpiled</span> <span class="o">=</span> <span class="n">_check_ancillas</span><span class="p">(</span><span class="n">transpiled</span><span class="p">,</span> <span class="n">backend</span><span class="p">,</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">options</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">subcircuits</span><span class="o">=</span><span class="n">transpiled</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">qiskit_translate</span><span class="p">(</span><span class="n">subcircuit</span><span class="p">,</span> <span class="n">spans_for</span><span class="p">):</span>
@@ -757,6 +913,7 @@
         <span class="p">)</span>
         <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">cut_circuit</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">)</span>
     <span class="p">]</span>
+    <span class="n">transpiled</span> <span class="o">=</span> <span class="n">_check_ancillas</span><span class="p">(</span><span class="n">transpiled</span><span class="p">,</span> <span class="n">backend</span><span class="p">,</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">options</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">cut_circuit</span><span class="o">.</span><span class="n">_replace</span><span class="p">(</span><span class="n">subcircuits</span><span class="o">=</span><span class="n">transpiled</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">)</span></div>
 
@@ -801,22 +958,28 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cut_experiment</span><span class="p">,</span> <span class="n">CutExperiment</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;cut_experiment must be of type CutExperiment.&quot;</span><span class="p">)</span>
 
-    <span class="n">translated</span> <span class="o">=</span> <span class="nb">iter</span><span class="p">(</span>
-        <span class="n">transpile_circuits</span><span class="p">(</span>
-            <span class="p">[</span>
-                <span class="n">circuit</span>
-                <span class="k">for</span> <span class="n">exps</span> <span class="ow">in</span> <span class="n">cut_experiment</span><span class="o">.</span><span class="n">experiments</span>
-                <span class="k">for</span> <span class="n">exp</span> <span class="ow">in</span> <span class="n">exps</span>
-                <span class="k">for</span> <span class="n">circuit</span> <span class="ow">in</span> <span class="n">exp</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
-            <span class="p">],</span>
-            <span class="n">backend</span><span class="p">,</span>
-            <span class="n">optimization_level</span><span class="p">,</span>
-            <span class="n">transpile_options</span><span class="p">,</span>
-            <span class="n">use_iqm_transpiler</span><span class="p">,</span>
+    <span class="c1"># Groups share circuit objects, so each is transpiled once and stays shared.</span>
+    <span class="n">distinct</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="nb">id</span><span class="p">(</span><span class="n">circuit</span><span class="p">):</span> <span class="n">circuit</span>
+        <span class="k">for</span> <span class="n">exps</span> <span class="ow">in</span> <span class="n">cut_experiment</span><span class="o">.</span><span class="n">experiments</span>
+        <span class="k">for</span> <span class="n">exp</span> <span class="ow">in</span> <span class="n">exps</span>
+        <span class="k">for</span> <span class="n">circuit</span> <span class="ow">in</span> <span class="n">exp</span><span class="o">.</span><span class="n">values</span><span class="p">()</span>
+    <span class="p">}</span>
+    <span class="n">translated</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+        <span class="nb">zip</span><span class="p">(</span>
+            <span class="n">distinct</span><span class="p">,</span>
+            <span class="n">transpile_circuits</span><span class="p">(</span>
+                <span class="nb">list</span><span class="p">(</span><span class="n">distinct</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span>
+                <span class="n">backend</span><span class="p">,</span>
+                <span class="n">optimization_level</span><span class="p">,</span>
+                <span class="n">transpile_options</span><span class="p">,</span>
+                <span class="n">use_iqm_transpiler</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="p">)</span>
     <span class="p">)</span>
     <span class="n">subexperiments</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="p">[{</span><span class="n">ind</span><span class="p">:</span> <span class="nb">next</span><span class="p">(</span><span class="n">translated</span><span class="p">)</span> <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="n">exp</span><span class="p">}</span> <span class="k">for</span> <span class="n">exp</span> <span class="ow">in</span> <span class="n">exps</span><span class="p">]</span>
+        <span class="p">[{</span><span class="n">ind</span><span class="p">:</span> <span class="n">translated</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">circuit</span><span class="p">)]</span> <span class="k">for</span> <span class="n">ind</span><span class="p">,</span> <span class="n">circuit</span> <span class="ow">in</span> <span class="n">exp</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span> <span class="k">for</span> <span class="n">exp</span> <span class="ow">in</span> <span class="n">exps</span><span class="p">]</span>
         <span class="k">for</span> <span class="n">exps</span> <span class="ow">in</span> <span class="n">cut_experiment</span><span class="o">.</span><span class="n">experiments</span>
     <span class="p">]</span>
 

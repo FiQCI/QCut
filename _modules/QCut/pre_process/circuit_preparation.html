@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -517,6 +518,97 @@
     <span class="k">return</span> <span class="n">subcircuits</span>
 
 
+<span class="c1">#: Name prefix of the one-qubit register holding a subcircuit&#39;s ancilla.</span>
+<span class="n">ANCILLA_REGISTER</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;qcut_ht&quot;</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fits</span><span class="p">(</span><span class="n">widths</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">budget</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Whether subcircuits this wide can each get a budget of their own.&quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span>
+        <span class="n">width</span> <span class="o">&lt;=</span> <span class="n">allowance</span>
+        <span class="k">for</span> <span class="n">width</span><span class="p">,</span> <span class="n">allowance</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span>
+            <span class="nb">sorted</span><span class="p">(</span><span class="n">widths</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">budget</span><span class="p">,</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_attach_ancillas</span><span class="p">(</span>
+    <span class="n">subcircuits</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">QuantumCircuit</span><span class="p">],</span>
+    <span class="n">cut_locations</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span>
+    <span class="n">options</span><span class="p">:</span> <span class="n">CutOptions</span><span class="p">,</span>
+    <span class="n">max_qubits</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">QuantumCircuit</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Give each group of gate cuts sharing an ancilla pair its two ancillas.</span>
+
+<span class="sd">    The ancilla goes last, in a register of its own, so no qubit already there moves</span>
+<span class="sd">    and the observable register is unaffected. Next to each of the group&#39;s placeholders</span>
+<span class="sd">    an ancilla placeholder marks the wire, and the ancilla is recorded as spent so it</span>
+<span class="sd">    is never measured into the observable register.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        QCutError: ``ancilla_gate_cuts`` is True and the ancillas do not fit</span>
+<span class="sd">            ``max_qubits``. Under ``&quot;auto&quot;`` such a group is left out instead.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.bundle</span><span class="w"> </span><span class="kn">import</span> <span class="n">ANCILLA_PREFIX</span><span class="p">,</span> <span class="n">locate_placeholders</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.qpd_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">plan_hadamard_groups</span>
+
+    <span class="n">groups</span> <span class="o">=</span> <span class="n">plan_hadamard_groups</span><span class="p">(</span><span class="n">cut_locations</span><span class="p">,</span> <span class="n">subcircuits</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">groups</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">subcircuits</span>
+
+    <span class="n">budget</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">max_qubits</span> <span class="ow">or</span> <span class="n">options</span><span class="o">.</span><span class="n">max_qubits</span> <span class="ow">or</span> <span class="p">[])</span>
+    <span class="n">widths</span> <span class="o">=</span> <span class="p">[</span><span class="n">subcircuit</span><span class="o">.</span><span class="n">num_qubits</span> <span class="k">for</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="n">subcircuits</span><span class="p">]</span>
+    <span class="n">chosen</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">groups</span><span class="p">:</span>
+        <span class="n">trial</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">widths</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="n">pair</span><span class="p">:</span>
+            <span class="n">trial</span><span class="p">[</span><span class="n">sub</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">budget</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_fits</span><span class="p">(</span><span class="n">trial</span><span class="p">,</span> <span class="n">budget</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">options</span><span class="o">.</span><span class="n">ancilla_gate_cuts</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">&quot;the ancillas for cuts </span><span class="si">{</span><span class="n">group</span><span class="si">}</span><span class="s2"> make subcircuits </span><span class="si">{</span><span class="n">pair</span><span class="si">}</span><span class="s2"> too wide &quot;</span>
+                    <span class="sa">f</span><span class="s2">&quot;for the qubit budget </span><span class="si">{</span><span class="n">budget</span><span class="si">}</span><span class="s2">. Lower the budget by one qubit per &quot;</span>
+                    <span class="s2">&quot;pair of subcircuits joined by gate cuts, or set &quot;</span>
+                    <span class="s2">&quot;ancilla_gate_cuts=&#39;auto&#39;.&quot;</span>
+                <span class="p">)</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
+                <span class="s2">&quot;not cutting </span><span class="si">%s</span><span class="s2"> with ancillas, since the qubit budget </span><span class="si">%s</span><span class="s2"> has no room &quot;</span>
+                <span class="s2">&quot;for them&quot;</span><span class="p">,</span>
+                <span class="n">group</span><span class="p">,</span>
+                <span class="n">budget</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="n">widths</span> <span class="o">=</span> <span class="n">trial</span>
+        <span class="n">chosen</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">pair</span><span class="p">,</span> <span class="n">group</span><span class="p">))</span>
+
+    <span class="k">for</span> <span class="n">number</span><span class="p">,</span> <span class="p">(</span><span class="n">pair</span><span class="p">,</span> <span class="n">group</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">chosen</span><span class="p">):</span>
+        <span class="n">placeholders</span> <span class="o">=</span> <span class="n">locate_placeholders</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">sub</span> <span class="ow">in</span> <span class="n">pair</span><span class="p">:</span>
+            <span class="n">circ</span> <span class="o">=</span> <span class="n">subcircuits</span><span class="p">[</span><span class="n">sub</span><span class="p">]</span>
+            <span class="n">register</span> <span class="o">=</span> <span class="n">QuantumRegister</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">ANCILLA_REGISTER</span><span class="si">}{</span><span class="n">number</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+            <span class="n">circ</span><span class="o">.</span><span class="n">add_register</span><span class="p">(</span><span class="n">register</span><span class="p">)</span>
+            <span class="n">positions</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
+                <span class="p">(</span><span class="n">placeholders</span><span class="p">[(</span><span class="n">cut</span><span class="p">,</span> <span class="n">side</span><span class="p">)]</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">cut</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">cut</span> <span class="ow">in</span> <span class="n">group</span>
+                <span class="k">for</span> <span class="n">side</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">placeholders</span><span class="p">[(</span><span class="n">cut</span><span class="p">,</span> <span class="n">side</span><span class="p">)]</span><span class="o">.</span><span class="n">subcircuit</span> <span class="o">==</span> <span class="n">sub</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">cut</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">positions</span><span class="p">):</span>
+                <span class="n">circ</span><span class="o">.</span><span class="n">_data</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span>
+                    <span class="n">index</span><span class="p">,</span>
+                    <span class="n">CircuitInstruction</span><span class="p">(</span>
+                        <span class="n">NonCommutingGate</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">ANCILLA_PREFIX</span><span class="si">}{</span><span class="n">cut</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">),</span> <span class="p">[</span><span class="n">register</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
+            <span class="n">circ</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">&quot;qcut_spent&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">circ</span><span class="o">.</span><span class="n">find_bit</span><span class="p">(</span><span class="n">register</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">chosen</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
+            <span class="s2">&quot;Cutting </span><span class="si">%s</span><span class="s2"> with an ancilla on each side.&quot;</span><span class="p">,</span>
+            <span class="s2">&quot;, &quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;cuts </span><span class="si">{</span><span class="n">group</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">chosen</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">subcircuits</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">get_qubit_map</span><span class="p">(</span><span class="n">subcircuits</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">QuantumCircuit</span><span class="p">]):</span>
     <span class="n">map_qubit</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>
@@ -586,10 +678,14 @@
             <span class="s2">&quot;Invalid cuts. Check documentation to see how cuts should be placed.&quot;</span>
         <span class="p">)</span>
 
+    <span class="n">qubit_map</span> <span class="o">=</span> <span class="n">get_qubit_map</span><span class="p">(</span><span class="n">fixed_circs</span><span class="p">)</span>
+    <span class="n">fixed_circs</span> <span class="o">=</span> <span class="n">_attach_ancillas</span><span class="p">(</span>
+        <span class="n">_record_spent_qubits</span><span class="p">(</span><span class="n">fixed_circs</span><span class="p">),</span> <span class="n">cut_locations</span><span class="p">,</span> <span class="n">options</span><span class="p">,</span> <span class="n">max_qubits</span>
+    <span class="p">)</span>
     <span class="k">return</span> <span class="n">CutCircuit</span><span class="p">(</span>
-        <span class="n">_record_spent_qubits</span><span class="p">(</span><span class="n">fixed_circs</span><span class="p">),</span>
+        <span class="n">fixed_circs</span><span class="p">,</span>
         <span class="n">cut_locations</span><span class="p">,</span>
-        <span class="n">get_qubit_map</span><span class="p">(</span><span class="n">fixed_circs</span><span class="p">),</span>
+        <span class="n">qubit_map</span><span class="p">,</span>
         <span class="n">uncut_num_qubits</span><span class="o">=</span><span class="n">working</span><span class="o">.</span><span class="n">num_qubits</span><span class="p">,</span>
         <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">,</span>
     <span class="p">)</span>

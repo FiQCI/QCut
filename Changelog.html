@@ -43,7 +43,7 @@
 
     <script src="_static/jquery.js?v=5d32c60e"></script>
     <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="_static/documentation_options.js?v=39631455"></script>
+    <script src="_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -59,7 +59,7 @@
     <link rel="prev" title="Results and post-processing" href="api/results.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -173,9 +173,9 @@
 <li class="toctree-l2"><a class="reference internal" href="RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -367,13 +368,19 @@
             </div>
             <nav aria-label="Page">
                 <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-0"><strong>Version 2.6.0</strong></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gate-cutting-with-ancillas">Gate cutting with ancillas</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faster-experiment-generation">Faster experiment generation</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixes">Fixes</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-5-0"><strong>Version 2.5.0</strong></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#primitives">Primitives</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reorganised-source">Reorganised source</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parallel-backends">Parallel backends</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#standard-errors">Standard errors</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling">Sampling</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixes">Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">Fixes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#deprecations">Deprecations</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#misc">Misc</a></li>
 </ul>
@@ -402,7 +409,7 @@
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-0-0"><strong>Version 2.0.0</strong></a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">Breaking changes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">Breaking changes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cutting-arbitrary-two-qubit-gates">Cutting arbitrary two-qubit gates</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#joint-cutting-of-parallel-rotation-gates">Joint cutting of parallel rotation gates</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wire-cuts-with-classical-communication">Wire cuts with classical communication</a></li>
@@ -460,6 +467,52 @@
                   
   <section id="changelog">
 <span id="changes"></span><h1>Changelog<a class="headerlink" href="#changelog" title="Link to this heading">#</a></h1>
+<section id="version-2-6-0">
+<h2><strong>Version 2.6.0</strong><a class="headerlink" href="#version-2-6-0" title="Link to this heading">#</a></h2>
+<section id="gate-cutting-with-ancillas">
+<h3>Gate cutting with ancillas<a class="headerlink" href="#gate-cutting-with-ancillas" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Gate cuts between two subcircuits can share an ancilla qubit on each side, after
+A. W. Harrow and A. Lowe, PRX Quantum 6, 010316 (2025). Each two-qubit gate costs
+its optimal <code class="code docutils literal notranslate"><span class="pre">gamma</span></code>, and the gates between a pair of subcircuits are cut
+together. Two CZ gates with other gates between then cost
+<code class="code docutils literal notranslate"><span class="pre">gamma</span></code> 7 over 16 subexperiments rather than 9 over 36, and a generic
+two-qubit unitary costs its optimum over 16 rather than more over 58.</p></li>
+<li><p>New option <code class="code docutils literal notranslate"><span class="pre">CutOptions.ancilla_gate_cuts</span></code>, default <code class="code docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>: ancillas
+are used only where they cost strictly less and fit <code class="code docutils literal notranslate"><span class="pre">max_qubits</span></code>, so circuits
+whose cuts are already optimal are cut exactly as before. <code class="code docutils literal notranslate"><span class="pre">True</span></code> always uses
+them, <code class="code docutils literal notranslate"><span class="pre">False</span></code> never does.</p></li>
+<li><p>A group holds every gate cut between its two subcircuits. When it is sampled, its
+terms are drawn one at a time rather than listed, so its size is not limited by
+<code class="code docutils literal notranslate"><span class="pre">max_exact_groups</span></code>.</p></li>
+<li><p>Circuit fingerprinting no longer redundantly synthesises unitary gates.</p></li>
+<li><p>When transpiling for a backend, each cut’s block is routed onto the ancilla and the
+cut’s qubit. Through IQM’s transpiler a CZ stand-in does the routing, so this works
+on resonator machines too. Where routing still leaves the two uncoupled, the group
+falls back to the cuts without ancillas under <code class="code docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.</p></li>
+<li><p>See <a class="reference external" href="https://fiqci.fi/QCut/theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a>.</p></li>
+</ul>
+</section>
+<section id="faster-experiment-generation">
+<h3>Faster experiment generation<a class="headerlink" href="#faster-experiment-generation" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>An experiment circuit is built once for each combination of terms of the cuts
+touching its subcircuit, rather than once per experiment group, and the groups
+share the same circuit. This leads to fewer circuits built in total.</p></li>
+</ul>
+</section>
+<section id="fixes">
+<h3>Fixes<a class="headerlink" href="#fixes" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Counts are scaled to the shots each circuit was submitted at. A backend that returns
+fewer shots than requested no longer pulls the estimate towards zero, and its
+standard errors account for the shots it kept.</p></li>
+<li><p>Assigning <code class="code docutils literal notranslate"><span class="pre">QCut.DEFAULT_OPTIONS</span></code> now correctly changes the defaults.</p></li>
+<li><p>On qiskit 2.5, operations spanning several cuts are routed as one block again, instead
+of falling back to separate cuts</p></li>
+</ul>
+</section>
+</section>
 <section id="version-2-5-0">
 <h2><strong>Version 2.5.0</strong><a class="headerlink" href="#version-2-5-0" title="Link to this heading">#</a></h2>
 <section id="primitives">
@@ -531,8 +584,8 @@ estimated expectation value, shaped like the values.</p></li>
 <code class="code docutils literal notranslate"><span class="pre">CutExperiment.seed</span></code>.</p></li>
 </ul>
 </section>
-<section id="fixes">
-<h3>Fixes<a class="headerlink" href="#fixes" title="Link to this heading">#</a></h3>
+<section id="id1">
+<h3>Fixes<a class="headerlink" href="#id1" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="code docutils literal notranslate"><span class="pre">CutCircuit.assign_parameters()</span></code> and <code class="code docutils literal notranslate"><span class="pre">CutExperiment.assign_parameters()</span></code>
 bind parameters spread across several subcircuits.</p></li>
@@ -744,8 +797,8 @@ public, and the types the public functions return are importable from <code clas
 </section>
 <section id="version-2-0-0">
 <h2><strong>Version 2.0.0</strong><a class="headerlink" href="#version-2-0-0" title="Link to this heading">#</a></h2>
-<section id="id1">
-<h3>Breaking changes<a class="headerlink" href="#id1" title="Link to this heading">#</a></h3>
+<section id="id2">
+<h3>Breaking changes<a class="headerlink" href="#id2" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="code docutils literal notranslate"><span class="pre">RawResult</span></code> no longer takes a <code class="code docutils literal notranslate"><span class="pre">samples</span></code> argument. It is now
 <code class="code docutils literal notranslate"><span class="pre">RawResult(results,</span> <span class="pre">shots,</span> <span class="pre">experiment=None)</span></code> and carries the experiment itself.</p></li>
@@ -1301,13 +1354,19 @@ call. A target that batches on its own account, such as
   </div>
   <nav id="pst-page-toc-nav" class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-0"><strong>Version 2.6.0</strong></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gate-cutting-with-ancillas">Gate cutting with ancillas</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faster-experiment-generation">Faster experiment generation</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixes">Fixes</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-5-0"><strong>Version 2.5.0</strong></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#primitives">Primitives</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reorganised-source">Reorganised source</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#parallel-backends">Parallel backends</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#standard-errors">Standard errors</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling">Sampling</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixes">Fixes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">Fixes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#deprecations">Deprecations</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#misc">Misc</a></li>
 </ul>
@@ -1336,7 +1395,7 @@ call. A target that batches on its own account, such as
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-0-0"><strong>Version 2.0.0</strong></a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">Breaking changes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">Breaking changes</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cutting-arbitrary-two-qubit-gates">Cutting arbitrary two-qubit gates</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#joint-cutting-of-parallel-rotation-gates">Joint cutting of parallel rotation gates</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#wire-cuts-with-classical-communication">Wire cuts with classical communication</a></li>

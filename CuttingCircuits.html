@@ -43,7 +43,7 @@
 
     <script src="_static/jquery.js?v=5d32c60e"></script>
     <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="_static/documentation_options.js?v=39631455"></script>
+    <script src="_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -59,7 +59,7 @@
     <link rel="prev" title="User guide" href="Usage.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -173,9 +173,9 @@
 <li class="toctree-l2"><a class="reference internal" href="RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -194,6 +194,7 @@
 <li class="toctree-l2"><a class="reference internal" href="theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -500,7 +501,9 @@ experiment circuits are built, and <code class="code docutils literal notranslat
 <section id="cheaper-decompositions">
 <h2>Cheaper decompositions<a class="headerlink" href="#cheaper-decompositions" title="Link to this heading">#</a></h2>
 <p>Cuts are not decomposed one at a time where a cheaper joint decomposition exists. All
-three of the below are on by default and can be turned off through <a class="reference internal" href="Options.html"><span class="doc">Options</span></a>.</p>
+four of the below are on by default and can be turned off through <a class="reference internal" href="Options.html"><span class="doc">Options</span></a>. The
+“turned off” column also sets <code class="code docutils literal notranslate"><span class="pre">ancilla_gate_cuts=False</span></code>, which would otherwise
+cut the first two at a lower cost with ancillas.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
 <col style="width: 46.0%" />
@@ -527,6 +530,12 @@ three of the below are on by default and can be turned off through <a class="ref
 (<a class="reference internal" href="theory/LOCC_wire_derivation.html"><span class="doc">derivation</span></a>)</p></td>
 <td><p>gamma 7, 28 subexperiments</p></td>
 <td><p>gamma 16, 64</p></td>
+</tr>
+<tr class="row-odd"><td><p>Gates between two subcircuits share an ancilla on each side, here two CZ with
+other gates between them
+(<a class="reference internal" href="theory/Hadamard_test_derivation.html"><span class="doc">derivation</span></a>)</p></td>
+<td><p>gamma 7, 16 subexperiments, one more qubit per subcircuit</p></td>
+<td><p>gamma 9, 36</p></td>
 </tr>
 </tbody>
 </table>

@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=39631455"></script>
+    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev5+g91a0ba085" />
+  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -172,9 +172,9 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../RunningExperiments.html">Running experiments</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Primitives.html">Primitives</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../Hardware.html">Running on hardware</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../Options.html">Options</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Further reading</span></p>
 <ul class="nav bd-sidenav">
@@ -193,6 +193,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/SWAP_derivation.html">SWAP QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/General_2q_derivation.html">General two-qubit QPD derivation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Joint_rotation_derivation.html">Joint rotation gate cutting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../theory/Hadamard_test_derivation.html">Gate cutting with ancillas</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../theory/Probability_reconstruction.html">Reconstructing a probability distribution</a></li>
 </ul>
 </details></li>
@@ -778,7 +779,12 @@
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;The bound :func:`estimate_standard_errors` gives one Pauli term.&quot;&quot;&quot;</span>
     <span class="n">experiment</span> <span class="o">=</span> <span class="n">results</span><span class="o">.</span><span class="n">experiment</span>
     <span class="n">coefficients</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">experiment</span><span class="o">.</span><span class="n">coefficients</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
-    <span class="n">variance</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">coefficients</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">results</span><span class="o">.</span><span class="n">_shots</span>
+    <span class="c1"># A circuit that came back with fewer shots carries less information, and the</span>
+    <span class="c1"># bound takes the worst of them.</span>
+    <span class="n">shots</span> <span class="o">=</span> <span class="n">results</span><span class="o">.</span><span class="n">_shots</span> <span class="o">*</span> <span class="n">results</span><span class="o">.</span><span class="n">_returned_fraction</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">shots</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="s2">&quot;inf&quot;</span><span class="p">)</span>
+    <span class="n">variance</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">coefficients</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">shots</span>
     <span class="k">if</span> <span class="n">experiment</span><span class="o">.</span><span class="n">sampled</span><span class="p">:</span>
         <span class="n">variance</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">coefficients</span><span class="p">))</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="n">experiment</span><span class="o">.</span><span class="n">num_draws</span>
     <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">variance</span><span class="p">))</span>
@@ -801,7 +807,8 @@
 <span class="sd">    decomposition was sampled, :math:`D` being the number of draws. This is the</span>
 <span class="sd">    stratified-sampling variance with each group&#39;s variance taken at its largest, see</span>
 <span class="sd">    arXiv:2602.11245. An observable :math:`\sum_j a_j P_j` gets</span>
-<span class="sd">    :math:`\sum_j |a_j|` times that.</span>
+<span class="sd">    :math:`\sum_j |a_j|` times that. Where a backend returned fewer shots than were</span>
+<span class="sd">    submitted, :math:`n` is reduced by the smallest share any circuit got back.</span>
 
 <span class="sd">    It covers sampling error only, not device noise or bias.</span>
 

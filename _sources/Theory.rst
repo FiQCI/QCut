@@ -18,6 +18,7 @@ Where each decomposition QCut uses comes from.
    SWAP QPD derivation <theory/SWAP_derivation.md>
    General two-qubit QPD derivation <theory/General_2q_derivation.md>
    Joint rotation gate cutting <theory/Joint_rotation_derivation.md>
+   Gate cutting with ancillas <theory/Hadamard_test_derivation.md>
 
 .. toctree::
    :maxdepth: 1
