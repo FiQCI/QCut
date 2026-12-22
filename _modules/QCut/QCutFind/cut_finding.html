@@ -42,7 +42,7 @@
 
     <script src="../../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../../_static/documentation_options.js?v=18c2ef4c"></script>
+    <script src="../../../_static/documentation_options.js?v=43e336dc"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -56,7 +56,7 @@
     <link rel="search" title="Search" href="../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
+  <meta name="docsearch:version" content="2.6.0.post1.dev1+g7dc468641" />
   
     
     <script src="../../../_static/searchtools.js"></script>
@@ -335,6 +335,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.errors.qcuterror</span><span class="w"> </span><span class="kn">import</span> <span class="n">QCutError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.options</span><span class="w"> </span><span class="kn">import</span> <span class="n">CutOptions</span><span class="p">,</span> <span class="n">resolve</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.pre_process.circuit_preparation</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">_fits</span><span class="p">,</span>
     <span class="n">_remember_final_measurements</span><span class="p">,</span>
     <span class="n">get_locations_and_subcircuits</span><span class="p">,</span>
 <span class="p">)</span>
@@ -622,6 +623,7 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">QCut.qpd.qpd_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">plan_cost</span>  <span class="c1"># local: avoids an import cycle</span>
 
     <span class="n">best</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">over_budget</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">labels</span><span class="p">,</span> <span class="n">cut_data</span><span class="p">,</span> <span class="n">cut_data_test</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">max_qubits</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">cut_data</span><span class="p">,</span> <span class="n">cut_data_test</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">refine_cuts</span><span class="p">(</span>
@@ -640,13 +642,23 @@
             <span class="n">max_qubits</span><span class="o">=</span><span class="n">max_qubits</span><span class="p">,</span>
             <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="c1"># Refinement can fail to fit the budget, and such a split must not be returned.</span>
+        <span class="n">widths</span> <span class="o">=</span> <span class="p">[</span><span class="n">subcircuit</span><span class="o">.</span><span class="n">num_qubits</span> <span class="k">for</span> <span class="n">subcircuit</span> <span class="ow">in</span> <span class="n">split</span><span class="o">.</span><span class="n">subcircuits</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">max_qubits</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_fits</span><span class="p">(</span><span class="n">widths</span><span class="p">,</span> <span class="n">max_qubits</span><span class="p">):</span>
+            <span class="n">over_budget</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">widths</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="c1"># Costed after refinement, because refinement can add cuts of its own.</span>
         <span class="n">cost</span> <span class="o">=</span> <span class="n">plan_cost</span><span class="p">(</span><span class="n">split</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">cost</span> <span class="o">&lt;</span> <span class="n">best</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
             <span class="n">best</span> <span class="o">=</span> <span class="p">(</span><span class="n">cost</span><span class="p">,</span> <span class="n">split</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># pragma: no cover - there is always at least one candidate</span>
-        <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span><span class="s2">&quot;no candidate partition could be costed&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">closest</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">over_budget</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="nb">max</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">QCutError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">&quot;no partition found fits the qubit budget </span><span class="si">{</span><span class="n">max_qubits</span><span class="si">}</span><span class="s2">; the closest has &quot;</span>
+            <span class="sa">f</span><span class="s2">&quot;pieces of </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">closest</span><span class="p">,</span><span class="w"> </span><span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="si">}</span><span class="s2"> qubits. Raise &quot;</span>
+            <span class="s2">&quot;finder_max_qubits or finder_num_partitions.&quot;</span>
+        <span class="p">)</span>
 
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">candidates</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>

@@ -43,7 +43,7 @@
 
     <script src="_static/jquery.js?v=5d32c60e"></script>
     <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="_static/documentation_options.js?v=18c2ef4c"></script>
+    <script src="_static/documentation_options.js?v=43e336dc"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -59,7 +59,7 @@
     <link rel="prev" title="Results and post-processing" href="api/results.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.5.0.post1.dev6+gb5b7f3285" />
+  <meta name="docsearch:version" content="2.6.0.post1.dev1+g7dc468641" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -368,6 +368,7 @@
             </div>
             <nav aria-label="Page">
                 <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-1"><strong>Version 2.6.1</strong></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-0"><strong>Version 2.6.0</strong></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gate-cutting-with-ancillas">Gate cutting with ancillas</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faster-experiment-generation">Faster experiment generation</a></li>
@@ -467,6 +468,14 @@
                   
   <section id="changelog">
 <span id="changes"></span><h1>Changelog<a class="headerlink" href="#changelog" title="Link to this heading">#</a></h1>
+<section id="version-2-6-1">
+<h2><strong>Version 2.6.1</strong><a class="headerlink" href="#version-2-6-1" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><code class="code docutils literal notranslate"><span class="pre">find_cuts()</span></code> no longer returns subcircuits wider than <code class="code docutils literal notranslate"><span class="pre">finder_max_qubits</span></code>.
+A candidate partition that does not fit is skipped, and if none fits it raises
+<code class="code docutils literal notranslate"><span class="pre">QCutError</span></code> instead.</p></li>
+</ul>
+</section>
 <section id="version-2-6-0">
 <h2><strong>Version 2.6.0</strong><a class="headerlink" href="#version-2-6-0" title="Link to this heading">#</a></h2>
 <section id="gate-cutting-with-ancillas">
@@ -1354,6 +1363,7 @@ call. A target that batches on its own account, such as
   </div>
   <nav id="pst-page-toc-nav" class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-1"><strong>Version 2.6.1</strong></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#version-2-6-0"><strong>Version 2.6.0</strong></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#gate-cutting-with-ancillas">Gate cutting with ancillas</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#faster-experiment-generation">Faster experiment generation</a></li>
