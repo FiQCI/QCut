@@ -20,6 +20,9 @@ Faster experiment generation
 - A block of communicating wire cuts builds each experiment circuit once. Before,
   circuits preparing the same state were built again for every measured outcome and
   only merged at submission.
+- Observable settings that measure a subcircuit the same way, as well as equal terms
+  of a generated or joint decomposition,  share its experiment circuits. Fewer
+  circuits are built and fingerprinted, which makes generation and deduplication faster.
 
 Fixes
 -----
