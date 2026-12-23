@@ -47,7 +47,8 @@ MIN_COMMUNICATING_BLOCK: int = 2
 #: When to cut gates with an ancilla on each side. ``True`` cuts every pair of
 #: subcircuits joined by gate cuts that way, ``False`` never does, and ``"auto"`` only
 #: where it costs strictly less than the cuts would without ancillas and the ancillas
-#: fit the qubit budget.
+#: fit the qubit budget. Under ``True`` the cut finder leaves room in the budget for
+#: the ancillas.
 AncillaStrategy = Literal["auto"] | bool
 
 # What types of cuts the cut finder will consider. ``"both"`` considers wire and gate
