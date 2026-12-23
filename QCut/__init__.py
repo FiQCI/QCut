@@ -1,7 +1,10 @@
 """Init circuit knitting."""  # noqa: N999
 
+import sys
+import types
 from importlib.metadata import PackageNotFoundError, version
 
+from QCut import options as _options
 from QCut.execution.estimate import JobEstimate, RunEstimate, estimate_run
 from QCut.execution.experiments import get_experiment_circuits
 from QCut.execution.parallel import ParallelBackend
@@ -9,7 +12,7 @@ from QCut.execution.run import run, run_cut_circuit, run_experiments
 from QCut.execution.submit import submit_experiments
 from QCut.job.cutresult import CircuitResult, RawResult
 from QCut.job.handle import PartialBatch, QCutJob
-from QCut.options import DEFAULT_OPTIONS, CutOptions
+from QCut.options import CutOptions
 from QCut.post_process.postprocess import (
     estimate_expectation_values,
     estimate_standard_errors,
@@ -43,6 +46,31 @@ except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 finally:
     del version, PackageNotFoundError
+
+
+class _QCutModule(types.ModuleType):
+    """Makes ``QCut.DEFAULT_OPTIONS`` the same setting as ``QCut.options``'s.
+
+    A plain import would copy the value, and reassigning the copy would change nothing.
+    """
+
+    @property
+    def DEFAULT_OPTIONS(self) -> CutOptions:  # noqa: N802
+        return _options.DEFAULT_OPTIONS
+
+    @DEFAULT_OPTIONS.setter
+    def DEFAULT_OPTIONS(self, value: CutOptions) -> None:  # noqa: N802
+        from QCut.errors.qcuterror import QCutError
+
+        if not isinstance(value, CutOptions):
+            raise QCutError(
+                f"DEFAULT_OPTIONS must be a CutOptions, got {type(value).__name__}"
+            )
+        _options.DEFAULT_OPTIONS = value
+
+
+sys.modules[__name__].__class__ = _QCutModule
+del sys, types
 
 __all__ = [
     "CutEstimator",

@@ -24,12 +24,15 @@ from QCut.qpd.bundle import (
 )
 from QCut.qpd.qpd_locc import CommunicationPlan
 from QCut.qpd.qpd_operations import (
+    HadamardMarks,
     _insert_2qubit_gate_cut_qpd,
     _insert_bundle_qpd,
+    _insert_hadamard_qpd,
     _insert_wire_cut_qpd,
+    _mark_of,
+    bundle_term_count,
     coupling_filter,
     get_qpd_combinations,
-    qpd_for_bundle,
     sample_qpd_combinations,
 )
 from QCut.transpilation.basis_transform import (
@@ -149,6 +152,48 @@ def _transpiled(circuit: QuantumCircuit, basis, cache: dict) -> QuantumCircuit:
     return transpiled
 
 
+def _in_basis(op, basis, cache: dict):
+    """:func:`_transpiled` for one side's operation, or for each of a tuple of them.
+
+    A tuple is cached too, so each group gets the same translated tuple, which is what
+    lets :func:`_build_plan`'s keys tell operations apart by identity.
+    """
+    if not isinstance(op, tuple):
+        return _transpiled(op, basis, cache)
+    hit = cache.get(id(op))
+    if hit is not None and hit[0] is op:
+        return hit[1]
+    translated = tuple(_transpiled(block, basis, cache) for block in op)
+    cache[id(op)] = (op, translated)
+    return translated
+
+
+def _build_plan(placeholder_ops, bundle_of_cut) -> tuple | None:
+    """Which term entries decide a subcircuit's experiment circuit.
+
+    Those are, for each of its placeholders, its bundle's term on the placeholder's
+    side, as ``(anchor, "op_0" or "op_1")`` without repeats. Other cuts do not enter, so
+    groups that differ only elsewhere can share the circuit. None if a placeholder is
+    not recognised, and the subcircuit is then built afresh for every group.
+    """
+    plan: list = []
+    for instruction in placeholder_ops:
+        parsed = parse_placeholder(instruction.operation.name)
+        if parsed is None:
+            return None
+        bundle = bundle_of_cut.get(parsed[0])
+        if bundle is None:
+            return None
+        side = next(
+            (b for b, members in enumerate(bundle.layout) if parsed in members),
+            parsed[1],
+        )
+        entry = (bundle.anchor, f"op_{side}")
+        if entry not in plan:
+            plan.append(entry)
+    return tuple(plan)
+
+
 def _build_experiment_circuit(
     circ: QuantumCircuit,
     placeholder_ops: list,
@@ -182,6 +227,7 @@ def _build_experiment_circuit(
     """
     subcircuit = circ.copy_empty_like()
     subcircuit._data = circ._data.copy(copy_instructions=False)
+    marks = HadamardMarks.scan(subcircuit, placeholder_ops)
     offset = 0
     classical_bit_index = 0
     qpd_qubits = []  # store the qubit indices of qubits used for qpd
@@ -199,7 +245,7 @@ def _build_experiment_circuit(
         for index, instruction in enumerate(subcircuit.data)
     }
     placeholders_here = []
-    for op in placeholder_ops:
+    for op in [*placeholder_ops, *marks.instructions]:
         if op.operation.name not in position:
             raise QCutError(
                 f"Placeholder '{op.operation.name}' is missing from its "
@@ -211,8 +257,22 @@ def _build_experiment_circuit(
 
     for ind, op in placeholders_here:
         parsed = parse_placeholder(op.operation.name)
-        bundle = bundle_of_cut.get(parsed[0]) if parsed is not None else None
-        if bundle is not None and bundle.kind != "single":
+        mark = _mark_of(op.operation.name)
+        cut = parsed[0] if parsed is not None else mark[1] if mark is not None else None
+        bundle = bundle_of_cut.get(cut) if cut is not None else None
+        if bundle is not None and bundle.kind == "hadamard":
+            offset, classical_bit_index = _insert_hadamard_qpd(
+                ind,
+                op,
+                subcircuit,
+                offset,
+                qpd,
+                bundle,
+                marks,
+                classical_bit_index,
+            )
+
+        elif bundle is not None and bundle.kind != "single":
             offset, classical_bit_index = _insert_bundle_qpd(
                 ind,
                 op,
@@ -373,8 +433,8 @@ def get_experiment_circuits(  # noqa: C901
 
     # Enumerating every combination costs the product of the per-bundle term counts, so
     # past a threshold the decomposition is sampled instead. Both paths must agree with
-    # qpd_for_bundle on the term counts, or the coefficients and the combinations would
-    # not line up.
+    # bundle_term_count on the term counts, or the coefficients and the combinations
+    # would not line up.
     options = cut_circuit.options
     # A bundle wider than one cut has two-qubit gates in its terms, and those go in
     # after transpilation, so they are only runnable where the device couples the wires
@@ -392,7 +452,7 @@ def get_experiment_circuits(  # noqa: C901
     placeholders = locate_placeholders(subcircuits)
     exact_groups = 1
     for bundle in bundles:
-        exact_groups *= len(qpd_for_bundle(bundle, cut_circuit.cut_locations))
+        exact_groups *= bundle_term_count(bundle, cut_circuit.cut_locations)
 
     if options.should_sample(exact_groups):
         if options.seed is None:
@@ -427,6 +487,13 @@ def get_experiment_circuits(  # noqa: C901
     group_labels: list[dict] = []
     group_keys: list[tuple] = []
     placeholder_locations = _get_placeholder_locations(subcircuits)
+    # Groups are a product over the cuts, but a subcircuit only sees the cuts touching
+    # it, so most groups can reuse a circuit another group built. It is keyed by the
+    # observable subcircuit and the ids of the operations its plan reads. Every one of
+    # those is held for the whole loop, by the QPD lists or the basis cache, so no id is
+    # reused while the key is in use.
+    plans = [_build_plan(ops, bundle_of_cut) for ops in placeholder_locations]
+    built: dict[tuple, tuple] = {}
     for id_meas_experiment_index, qpd in enumerate(
         qpd_combinations
     ):  # loop through all
@@ -460,8 +527,8 @@ def get_experiment_circuits(  # noqa: C901
                 if sub["op_0"] is None
                 else {
                     **sub,
-                    "op_0": _transpiled(sub["op_0"], basis, transpile_cache),
-                    "op_1": _transpiled(sub["op_1"], basis, transpile_cache),
+                    "op_0": _in_basis(sub["op_0"], basis, transpile_cache),
+                    "op_1": _in_basis(sub["op_1"], basis, transpile_cache),
                 }
                 for sub in qpd
             )
@@ -471,13 +538,20 @@ def get_experiment_circuits(  # noqa: C901
         for obs_index, obs_set in enumerate(obs_subcircuits):
             cur_set_circuits = {}
             for id_meas_subcircuit_index, circ in obs_set.items():
-                subcircuit, bits, labels_here = _build_experiment_circuit(
-                    circ,
-                    placeholder_locations[id_meas_subcircuit_index],
-                    qpd,
-                    bundle_of_cut,
-                    placeholders,
-                )
+                ops = placeholder_locations[id_meas_subcircuit_index]
+                plan = plans[id_meas_subcircuit_index]
+                build_key = None
+                hit = None
+                if plan is not None:
+                    build_key = (id(circ), *[id(qpd[a][side]) for a, side in plan])
+                    hit = built.get(build_key)
+                if hit is None:
+                    hit = _build_experiment_circuit(
+                        circ, ops, qpd, bundle_of_cut, placeholders
+                    )
+                    if build_key is not None:
+                        built[build_key] = hit
+                subcircuit, bits, labels_here = hit
                 key = (id_meas_experiment_index, obs_index, id_meas_subcircuit_index)
                 qpd_bits[key] = bits
                 cur_set_circuits[id_meas_subcircuit_index] = subcircuit

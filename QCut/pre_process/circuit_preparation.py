@@ -194,6 +194,97 @@ def _record_spent_qubits(subcircuits):
     return subcircuits
 
 
+#: Name prefix of the one-qubit register holding a subcircuit's ancilla.
+ANCILLA_REGISTER: str = "qcut_ht"
+
+
+def _fits(widths: list[int], budget: list[int]) -> bool:
+    """Whether subcircuits this wide can each get a budget of their own."""
+    return all(
+        width <= allowance
+        for width, allowance in zip(
+            sorted(widths, reverse=True), sorted(budget, reverse=True)
+        )
+    )
+
+
+def _attach_ancillas(
+    subcircuits: list[QuantumCircuit],
+    cut_locations: list,
+    options: CutOptions,
+    max_qubits: list[int] | None,
+) -> list[QuantumCircuit]:
+    """Give each group of gate cuts sharing an ancilla pair its two ancillas.
+
+    The ancilla goes last, in a register of its own, so no qubit already there moves
+    and the observable register is unaffected. Next to each of the group's placeholders
+    an ancilla placeholder marks the wire, and the ancilla is recorded as spent so it
+    is never measured into the observable register.
+
+    Raises:
+        QCutError: ``ancilla_gate_cuts`` is True and the ancillas do not fit
+            ``max_qubits``. Under ``"auto"`` such a group is left out instead.
+    """
+    from QCut.qpd.bundle import ANCILLA_PREFIX, locate_placeholders
+    from QCut.qpd.qpd_operations import plan_hadamard_groups
+
+    groups = plan_hadamard_groups(cut_locations, subcircuits, options)
+    if not groups:
+        return subcircuits
+
+    budget = list(max_qubits or options.max_qubits or [])
+    widths = [subcircuit.num_qubits for subcircuit in subcircuits]
+    chosen = []
+    for pair, group in groups:
+        trial = list(widths)
+        for sub in pair:
+            trial[sub] += 1
+        if budget and not _fits(trial, budget):
+            if options.ancilla_gate_cuts is True:
+                raise QCutError(
+                    f"the ancillas for cuts {group} make subcircuits {pair} too wide "
+                    f"for the qubit budget {budget}. Lower the budget by one qubit per "
+                    "pair of subcircuits joined by gate cuts, or set "
+                    "ancilla_gate_cuts='auto'."
+                )
+            logger.debug(
+                "not cutting %s with ancillas, since the qubit budget %s has no room "
+                "for them",
+                group,
+                budget,
+            )
+            continue
+        widths = trial
+        chosen.append((pair, group))
+
+    for number, (pair, group) in enumerate(chosen):
+        placeholders = locate_placeholders(subcircuits)
+        for sub in pair:
+            circ = subcircuits[sub]
+            register = QuantumRegister(1, f"{ANCILLA_REGISTER}{number}")
+            circ.add_register(register)
+            positions = sorted(
+                (placeholders[(cut, side)].index, cut)
+                for cut in group
+                for side in (0, 1)
+                if placeholders[(cut, side)].subcircuit == sub
+            )
+            for index, cut in reversed(positions):
+                circ._data.insert(
+                    index,
+                    CircuitInstruction(
+                        NonCommutingGate(f"{ANCILLA_PREFIX}{cut}"), [register[0]]
+                    ),
+                )
+            circ.metadata["qcut_spent"].append(circ.find_bit(register[0]).index)
+    if chosen:
+        logger.debug(
+            "Cutting %s with an ancilla on each side.",
+            ", ".join(f"cuts {group}" for _, group in chosen),
+        )
+    return subcircuits
+
+
 def get_qubit_map(subcircuits: list[QuantumCircuit]):
     map_qubit = {}
     count = 0
@@ -263,10 +354,14 @@ def _split(
             "Invalid cuts. Check documentation to see how cuts should be placed."
         )
 
+    qubit_map = get_qubit_map(fixed_circs)
+    fixed_circs = _attach_ancillas(
+        _record_spent_qubits(fixed_circs), cut_locations, options, max_qubits
+    )
     return CutCircuit(
-        _record_spent_qubits(fixed_circs),
+        fixed_circs,
         cut_locations,
-        get_qubit_map(fixed_circs),
+        qubit_map,
         uncut_num_qubits=working.num_qubits,
         options=options,
     )

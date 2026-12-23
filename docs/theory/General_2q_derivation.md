@@ -103,7 +103,7 @@ The equality case covers every gate one is likely to cut.
 | $XX+YY$ | 30 | | yes |
 | generic $SU(4)$ | 58 | | no |
 
-So only a generic $SU(4)$ pays for the simplicity. A decomposition attaining $\gamma_{\mathrm{opt}}$ in that case exists in [[2]](#gen-ref) but is not implemented here because it introduces two extra ancilla qubits per cut. `QCut.qpd_generate.optimality_gap` reports how much a given gate would stand to gain, which is a cheap closed-form check that does not require building the table.
+So only a generic $SU(4)$ pays for the simplicity. A decomposition attaining $\gamma_{\mathrm{opt}}$ in that case needs an extra qubit on each side, and QCut uses it where the qubits are available, see [cutting with ancillas](Hadamard_test_derivation.md). `QCut.qpd_generate.optimality_gap` reports how much a given gate would stand to gain, which is a cheap closed-form check that does not require building the table.
 
 ## Parametrised gates and the Weyl chamber
 
