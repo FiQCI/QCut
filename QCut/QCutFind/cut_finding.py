@@ -11,6 +11,7 @@ from qiskit.circuit import CircuitInstruction
 from QCut.errors.qcuterror import QCutError
 from QCut.options import CutOptions, resolve
 from QCut.pre_process.circuit_preparation import (
+    _AncillaBudgetError,
     _fits,
     _remember_final_measurements,
     get_locations_and_subcircuits,
@@ -161,6 +162,26 @@ def add_cuts_to_circuit(circuit, cut_data, cut_data_test):
     return qctest
 
 
+def _reserves(options, max_qubits, num_partitions, num_qubits) -> list[int]:
+    """Qubits each piece holds back from the partitioner, one entry per level to try.
+
+    Forced ancillas need one qubit in a piece for each other piece it shares gate cuts
+    with. Holding that back while partitioning leaves room for them, since the split
+    still gets the whole budget. A piece can share gate cuts with up to all the others,
+    so every level that still holds the circuit is tried. Under ``"auto"`` the ancillas
+    already fit where they pay, and holding qubits back only costs cuts.
+    """
+    if max_qubits is None or options.ancilla_gate_cuts is not True:
+        return [0]
+    levels = [
+        reserve
+        for reserve in range(1, num_partitions)
+        if min(max_qubits) > reserve
+        and sum(max_qubits) - reserve * len(max_qubits) >= num_qubits
+    ]
+    return levels or [0]
+
+
 def _cheaper_find_cuts(circuit, options):
     """Find cuts both with and without consolidation and keep the cheaper plan.
 
@@ -276,7 +297,7 @@ def find_cuts(  # noqa: C901
         for comp_ind, comp in enumerate(components):
             for node in comp:
                 labels[node] = comp_ind
-        candidates = [(labels, [], [])]
+        candidates = [(labels, [], [], max_qubits)]
     else:
         # METIS minimises the weighted edge cut, which is the true cost only while no
         # cuts share a decomposition, and it returns just the best partitioning it saw
@@ -290,49 +311,59 @@ def find_cuts(  # noqa: C901
         # qubits across and pays in cuts for each. Weighting the nodes so a partition's
         # weight is its qubit count, and naming the share each may hold, gets the
         # constraint met by the partitioner instead.
+        levels = _reserves(options, max_qubits, num_partitions, circuit.num_qubits)
         if max_qubits is None:
-            weights, targets = None, None
+            weights = None
             ufactors = (FREE_UFACTOR,)
         else:
             weights = qubit_node_weights(graph, nodes_on_qubit)
-            total = sum(max_qubits)
-            targets = [allowance / total for allowance in max_qubits]
             ufactors = BUDGET_UFACTORS
         candidates = []
         for offset in range(max(1, options.finder_candidates)):
+            step = offset // len(ufactors)
+            budget, targets = max_qubits, None
+            if max_qubits is not None:
+                reserve = levels[step % len(levels)]
+                budget = [allowance - reserve for allowance in max_qubits]
+                targets = [allowance / sum(budget) for allowance in budget]
             labels = k_way_metis_partition(
                 graph,
                 num_partitions,
-                seed=base + offset // len(ufactors),
+                seed=base + step // len(levels),
                 ncuts=1,
                 node_weights=weights,
                 targets=targets,
                 ufactor=ufactors[offset % len(ufactors)],
             )
-            candidates.append((labels, *extract_cuts(graph, labels)))
+            candidates.append((labels, *extract_cuts(graph, labels), budget))
 
     from QCut.qpd.qpd_operations import plan_cost  # local: avoids an import cycle
 
     best = None
     over_budget: list[list[int]] = []
-    for labels, cut_data, cut_data_test in candidates:
+    for labels, cut_data, cut_data_test, budget in candidates:
         if max_qubits is not None:
             cut_data, cut_data_test, labels = refine_cuts(
                 cut_data,
                 cut_data_test,
                 labels,
                 graph,
-                max_qubits,
+                budget,
                 nodes_on_qubit,
                 circuit,
                 cuts,
             )
 
-        split = get_locations_and_subcircuits(
-            add_cuts_to_circuit(circuit, cut_data, cut_data_test),
-            max_qubits=max_qubits,
-            options=options,
-        )
+        # The whole budget, so the qubits held back are there for the ancillas.
+        try:
+            split = get_locations_and_subcircuits(
+                add_cuts_to_circuit(circuit, cut_data, cut_data_test),
+                max_qubits=max_qubits,
+                options=options,
+            )
+        except _AncillaBudgetError as error:
+            over_budget.append(error.widths)
+            continue
         # Refinement can fail to fit the budget, and such a split must not be returned.
         widths = [subcircuit.num_qubits for subcircuit in split.subcircuits]
         if max_qubits is not None and not _fits(widths, max_qubits):
@@ -345,10 +376,13 @@ def find_cuts(  # noqa: C901
 
     if best is None:
         closest = min(over_budget, key=max)
+        forced = options.ancilla_gate_cuts is True
+        included = ", ancillas included" if forced else ""
+        remedy = ', or set ancilla_gate_cuts="auto"' if forced else ""
         raise QCutError(
             f"no partition found fits the qubit budget {max_qubits}; the closest has "
-            f"pieces of {sorted(closest, reverse=True)} qubits. Raise "
-            "finder_max_qubits or finder_num_partitions."
+            f"pieces of {sorted(closest, reverse=True)} qubits{included}. Raise "
+            f"finder_max_qubits or finder_num_partitions{remedy}."
         )
 
     if len(candidates) > 1:

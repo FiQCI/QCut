@@ -198,6 +198,14 @@ def _record_spent_qubits(subcircuits):
 ANCILLA_REGISTER: str = "qcut_ht"
 
 
+class _AncillaBudgetError(QCutError):
+    """Forced ancillas do not fit the qubit budget. ``widths`` includes them."""
+
+    def __init__(self, message: str, widths: list[int]):
+        super().__init__(message)
+        self.widths = widths
+
+
 def _fits(widths: list[int], budget: list[int]) -> bool:
     """Whether subcircuits this wide can each get a budget of their own."""
     return len(widths) <= len(budget) and all(
@@ -241,11 +249,12 @@ def _attach_ancillas(
             trial[sub] += 1
         if budget and not _fits(trial, budget):
             if options.ancilla_gate_cuts is True:
-                raise QCutError(
+                raise _AncillaBudgetError(
                     f"the ancillas for cuts {group} make subcircuits {pair} too wide "
                     f"for the qubit budget {budget}. Lower the budget by one qubit per "
                     "pair of subcircuits joined by gate cuts, or set "
-                    "ancilla_gate_cuts='auto'."
+                    "ancilla_gate_cuts='auto'.",
+                    trial,
                 )
             logger.debug(
                 "not cutting %s with ancillas, since the qubit budget %s has no room "
