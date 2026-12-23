@@ -280,6 +280,16 @@ def test_an_uneven_budget_is_respected():
     assert max(_widths(found)) <= 7
 
 
+@pytest.mark.parametrize("consolidate", ["auto", "never"])
+def test_a_budget_too_small_for_the_circuit_raises(consolidate):
+    """Ten qubits cannot fit in two pieces of four, so no piece may come back wider."""
+    with pytest.raises(QCutError, match="qubit budget"):
+        ck.find_cuts(
+            _finder_circuit().copy(),
+            options=CutOptions(finder_max_qubits=4, consolidate=consolidate),
+        )
+
+
 def test_no_budget_leaves_the_split_free_to_be_uneven():
     """Without a budget an unbalanced split is often much cheaper, so do not force one.
 
@@ -345,6 +355,25 @@ def test_qubits_no_cut_separates_join_a_cut_part():
     """They used to come back as one-qubit subcircuits of their own."""
     cut_circuit = find_cuts(_chain_with_idle_qubits(), options=CutOptions(seed=1))
     assert sorted(cut_circuit.num_qubits) == [3, 3]
+
+
+def test_joining_a_part_adds_no_empty_register():
+    """IQM refuses a job with a register nothing writes to, which one of no bits is.
+
+    The uncut qubit joins the prepare side of the wire cut, which measures nothing into
+    the qpd register.
+    """
+    circuit = QuantumCircuit(5)
+    circuit.h(0)
+    circuit.cx(0, 1)
+    circuit.cx(1, 2)
+    circuit.append(ck.cut(), [2])
+    circuit.cx(2, 3)
+    circuit.x(4)
+    cut_circuit = ck.get_locations_and_subcircuits(circuit)
+    assert sorted(cut_circuit.num_qubits) == [3, 3]
+    for subcircuit in cut_circuit.subcircuits:
+        assert all(register.size for register in subcircuit.cregs)
 
 
 def test_idle_qubits_do_not_make_a_cut_that_separates_nothing_valid():

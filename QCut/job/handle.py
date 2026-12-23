@@ -150,7 +150,7 @@ class _Batch:
             # One result object for the circuit, shared by every slot it fills. It is
             # frozen and holds the job's result by reference, so there is nothing to
             # copy and nothing that could be mutated through one slot.
-            circuit_result = CircuitResult(result, index, self.scale)
+            circuit_result = CircuitResult(result, index, self.scale, shots=self.shots)
             for group, obs, sub in slots:
                 results[group][obs][sub] = circuit_result
 

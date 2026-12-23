@@ -135,7 +135,9 @@ Cheaper decompositions
 ----------------------
 
 Cuts are not decomposed one at a time where a cheaper joint decomposition exists. All
-three of the below are on by default and can be turned off through :doc:`Options`.
+four of the below are on by default and can be turned off through :doc:`Options`. The
+"turned off" column also sets :code:`ancilla_gate_cuts=False`, which would otherwise
+cut the first two at a lower cost with ancillas.
 
 .. list-table::
    :header-rows: 1
@@ -155,6 +157,11 @@ three of the below are on by default and can be turned off through :doc:`Options
        (:doc:`derivation <theory/LOCC_wire_derivation>`)
      - gamma 7, 28 subexperiments
      - gamma 16, 64
+   * - Gates between two subcircuits share an ancilla on each side, here two CZ with
+       other gates between them
+       (:doc:`derivation <theory/Hadamard_test_derivation>`)
+     - gamma 7, 16 subexperiments, one more qubit per subcircuit
+     - gamma 9, 36
 
 A separate circuit, to show the last of those on its own. Two parallel wire cuts cost
 :code:`2**(n+1) - 1` rather than :code:`4**n`:

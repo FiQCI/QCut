@@ -44,6 +44,12 @@ CommunicationStrategy = Literal["auto", "always", "never"]
 #: Smallest block ``"auto"`` will use classical communication for.
 MIN_COMMUNICATING_BLOCK: int = 2
 
+#: When to cut gates with an ancilla on each side. ``True`` cuts every pair of
+#: subcircuits joined by gate cuts that way, ``False`` never does, and ``"auto"`` only
+#: where it costs strictly less than the cuts would without ancillas and the ancillas
+#: fit the qubit budget.
+AncillaStrategy = Literal["auto"] | bool
+
 # What types of cuts the cut finder will consider. ``"both"`` considers wire and gate
 # cuts, ``"wire"`` considers only wire cuts, and ``"gate"`` considers only gate cuts.
 FinderCutMode = Literal["both", "wire", "gate"]
@@ -69,6 +75,10 @@ class CutOptions:
     to ``2**(n+1) - 1``. It makes those experiments run in two phases, since the state
     one side prepares depends on what the other measured. See
     :data:`CommunicationStrategy`.
+
+    ``ancilla_gate_cuts`` cuts all gates between two subcircuits together, with one
+    extra qubit on each side, which gives the optimal gamma for any two-qubit gate and
+    lets gates that are not parallel share a decomposition. See :data:`AncillaStrategy`.
 
     ``expansion`` decides how the decomposition becomes experiment circuits, see
     :data:`ExpansionStrategy`. Under ``"auto"``, ``max_exact_groups`` is the largest
@@ -101,6 +111,7 @@ class CutOptions:
     consolidate: ConsolidateStrategy | bool = "auto"
     joint_rotation_cuts: bool = True
     wire_cut_communication: CommunicationStrategy | bool = "auto"
+    ancilla_gate_cuts: AncillaStrategy = "auto"
     expansion: ExpansionStrategy = "auto"
     max_exact_groups: int = 1000
     num_samples: int | None = None
@@ -123,6 +134,11 @@ class CutOptions:
                 f"unknown wire_cut_communication strategy "
                 f"'{self.wire_cut_communication}', expected one of 'auto', 'always', "
                 "'never', True, False"
+            )
+        if self.ancilla_gate_cuts not in ("auto", True, False):
+            raise QCutError(
+                f"unknown ancilla_gate_cuts strategy '{self.ancilla_gate_cuts}', "
+                "expected one of 'auto', True, False"
             )
         if self.expansion not in ("auto", "exact", "sample"):
             raise QCutError(
