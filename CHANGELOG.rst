@@ -8,8 +8,10 @@ Changelog
 Cut finding
 -----------
 
-- :code:`CutOptions.finder_candidates` defaults to 20 instead of 5. More candidate
-  partitions often find cheaper plans sometimes by orders of magnitude.
+- :code:`CutOptions.finder_candidates` defaults to :code:`"auto"` instead of 5. It
+  costs at least 20 candidate partitions and goes on while they keep finding cheaper
+  plans, up to 60. More candidates often find cheaper plans, sometimes by orders of
+  magnitude.
 - A candidate whose cuts repeat an earlier candidate's is not split or costed again.
 - With :code:`ancilla_gate_cuts=True` and a qubit budget, :code:`find_cuts()` leaves
   room for the ancillas. It partitions as if each piece had fewer qubits, then splits
