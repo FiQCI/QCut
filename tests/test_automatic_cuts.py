@@ -248,9 +248,43 @@ def test_a_single_candidate_still_works():
     assert _cost(CutOptions(finder_candidates=1)) > 0
 
 
-def test_finder_candidates_must_be_positive():
+@pytest.mark.parametrize("value", [0, True, 2.5, "many"])
+def test_finder_candidates_must_be_auto_or_positive(value):
     with pytest.raises(QCutError, match="finder_candidates"):
-        CutOptions(finder_candidates=0)
+        CutOptions(finder_candidates=value)
+
+
+def test_auto_candidates_never_cost_more_than_the_fewest_it_tries():
+    """``"auto"`` costs at least the first 20, so it is never worse than 20."""
+    assert _cost(CutOptions(seed=0)) <= _cost(CutOptions(seed=0, finder_candidates=20))
+
+
+def test_auto_candidates_stop_once_new_partitions_stop_paying(monkeypatch):
+    """After the fewest, ``"auto"`` stops at its patience of new partitions in a row
+    that are no cheaper. Repeats do not count, so it has to see new ones."""
+    import QCut.QCutFind.cut_finding as cut_finding
+    import QCut.qpd.qpd_operations as qpd_operations
+
+    monkeypatch.setattr(cut_finding, "MIN_AUTO_CANDIDATES", 2)
+    monkeypatch.setattr(cut_finding, "AUTO_CANDIDATE_PATIENCE", 3)
+    splits, first_costed = [], []
+    real = cut_finding.get_locations_and_subcircuits
+
+    def recorded(circuit, **kwargs):
+        splits.append(1)
+        return real(circuit, **kwargs)
+
+    def flat(*_args, **_kwargs):
+        first_costed.append(len(splits))
+        return 1.0  # nothing after the first plan is cheaper
+
+    monkeypatch.setattr(cut_finding, "get_locations_and_subcircuits", recorded)
+    monkeypatch.setattr(qpd_operations, "plan_cost", flat)
+    ck.find_cuts(
+        _clusters(6, 3, 8),  # many different partitions to try
+        options=CutOptions(finder_max_qubits=7, consolidate="never"),
+    )
+    assert len(splits) == first_costed[0] + 3
 
 
 def _widths(found):
@@ -339,7 +373,7 @@ def test_candidates_with_the_same_cuts_are_split_once(monkeypatch):
         return real(circuit, **kwargs)
 
     monkeypatch.setattr(cut_finding, "get_locations_and_subcircuits", recorded)
-    options = CutOptions(finder_max_qubits=6, consolidate="never")
+    options = CutOptions(finder_max_qubits=6, consolidate="never", finder_candidates=20)
     ck.find_cuts(_finder_circuit(), options=options)
     assert 1 < len(marked) < options.finder_candidates
     assert all(a != b for a, b in itertools.combinations(marked, 2))
