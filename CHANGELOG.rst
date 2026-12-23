@@ -2,12 +2,23 @@
 Changelog
 =========
 
-**Version 2.6.2**
+**Version 2.7.0**
 =================
+
+Cut finding
+-----------
+
+- :code:`CutOptions.finder_candidates` defaults to 20 instead of 5. More candidate
+  partitions often find cheaper plans  sometimes by orders of magnitude.
+
+Fixes
+-----
 
 - :code:`find_cuts()` raises a clear :code:`QCutError` for a circuit with unbound
   parameters on multi-qubit gates, instead of an unrelated :code:`TypeError` or error
   message. Parameters on single-qubit gates may still stay unbound.
+- Splitting a circuit under a qubit budget no longer drops a piece that fits no
+  budget and the partition is rejected properly.
 
 **Version 2.6.1**
 =================
