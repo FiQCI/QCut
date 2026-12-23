@@ -43,7 +43,7 @@
 
     <script src="../_static/jquery.js?v=5d32c60e"></script>
     <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../_static/documentation_options.js?v=43e336dc"></script>
+    <script src="../_static/documentation_options.js?v=a18790b6"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -61,7 +61,7 @@
     <link rel="prev" title="Cutting wires with classical communication" href="LOCC_wire_derivation.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.6.0.post1.dev1+g7dc468641" />
+  <meta name="docsearch:version" content="2.6.1.post1.dev1+g06eed1b6b" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -413,8 +413,8 @@
 <section id="factor-the-cz-gate">
 <h2>Factor the CZ gate<a class="headerlink" href="#factor-the-cz-gate" title="Link to this heading">#</a></h2>
 <p>The CZ gate can (up to global phase) be decomposed as:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-4435d1b7-62b1-46de-96e3-b32436439130">
-<span id="eq1"></span><span class="eqno">(1)<a class="headerlink" href="#equation-4435d1b7-62b1-46de-96e3-b32436439130" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-13cd1363-e6cd-4932-8e93-45ce68d94790">
+<span id="eq1"></span><span class="eqno">(1)<a class="headerlink" href="#equation-13cd1363-e6cd-4932-8e93-45ce68d94790" title="Permalink to this equation">#</a></span>\[\begin{equation}
 CZ = \exp(i\pi Z \otimes I/4) \cdot \exp(i\pi I \otimes Z/4) \cdot \exp(-i\pi Z \otimes Z/4) 
 \end{equation}\]</div>
 <p>We can immediately see that the first two channels are just local single qubit Z rotations, S gates in this case. The only non-local part is then the third term <span class="math notranslate nohighlight">\(\exp(-i\pi Z \otimes Z/4)\)</span> and so has the form <span class="math notranslate nohighlight">\(\exp(i\theta A_1 \otimes A_2)\)</span> with <span class="math notranslate nohighlight">\(A_1 = A_2 = Z, \theta = -\pi/4\)</span></p>
@@ -422,8 +422,8 @@ CZ = \exp(i\pi Z \otimes I/4) \cdot \exp(i\pi I \otimes Z/4) \cdot \exp(-i\pi Z 
 <section id="apply-lemma-1-from-1">
 <h2>Apply Lemma 1 from <a class="reference internal" href="#cz-ref">[1]</a><a class="headerlink" href="#apply-lemma-1-from-1" title="Link to this heading">#</a></h2>
 <p>The lemma states that we can decompose the super operator <span class="math notranslate nohighlight">\(S(\exp(i\theta A_1 \otimes A_2))\)</span> as:</p>
-<div class="amsmath math notranslate nohighlight" id="equation-6e31337d-36b9-45c2-8d56-b71c4689afa4">
-<span id="eq2"></span><span class="eqno">(2)<a class="headerlink" href="#equation-6e31337d-36b9-45c2-8d56-b71c4689afa4" title="Permalink to this equation">#</a></span>\[\begin{equation}
+<div class="amsmath math notranslate nohighlight" id="equation-6568f5d7-aa6b-4756-84a9-d91ccc0e63cf">
+<span id="eq2"></span><span class="eqno">(2)<a class="headerlink" href="#equation-6568f5d7-aa6b-4756-84a9-d91ccc0e63cf" title="Permalink to this equation">#</a></span>\[\begin{equation}
 \begin{aligned}
 S(\exp(i\theta A_1 \otimes A_2)) &amp;= \cos^2(\theta)S(I \otimes I) + \sin^2(\theta)S(A_1 \otimes A_2) + 1/8 \cos(\theta)\sin(\theta) \\ 
 &amp; \sum_{(\alpha_1, \alpha_2) \in \{\pm 1\}} \alpha_1 \alpha_2 [S((I+\alpha_1A_1) \otimes S(I+i\alpha_2A_2)) + \\
