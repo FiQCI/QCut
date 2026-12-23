@@ -2,6 +2,13 @@
 Changelog
 =========
 
+**Version 2.6.2**
+=================
+
+- :code:`find_cuts()` raises a clear :code:`QCutError` for a circuit with unbound
+  parameters on multi-qubit gates, instead of an unrelated :code:`TypeError` or error
+  message. Parameters on single-qubit gates may still stay unbound.
+
 **Version 2.6.1**
 =================
 
