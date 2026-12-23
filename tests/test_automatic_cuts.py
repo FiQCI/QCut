@@ -325,6 +325,57 @@ def test_unbound_single_qubit_gates_can_be_cut_around():
     assert found.cut_locations
 
 
+def _clusters(size: int, bridges: int, seed: int) -> QuantumCircuit:
+    """Two chains of ``size`` qubits joined by a few CX gates at different times."""
+    import random
+
+    rng = random.Random(seed)
+    circuit = QuantumCircuit(2 * size)
+    circuit.h(range(2 * size))
+    for step in range(4):
+        for half in (0, size):
+            for qubit in range(size - 1):
+                circuit.cx(half + qubit, half + qubit + 1)
+            circuit.ry(0.3 + 0.1 * step, range(2 * size))
+        for _ in range(bridges):
+            circuit.cx(rng.randrange(size), size + rng.randrange(size))
+    return circuit
+
+
+def _ancillas(cut_circuit) -> int:
+    from QCut.pre_process.circuit_preparation import ANCILLA_REGISTER
+
+    return sum(
+        register.size
+        for subcircuit in cut_circuit.subcircuits
+        for register in subcircuit.qregs
+        if register.name.startswith(ANCILLA_REGISTER)
+    )
+
+
+@pytest.mark.parametrize(
+    ("circuit", "budget"),
+    [(_rzz_ring(0.4), 4), (_clusters(5, 2, seed=2), 6)],
+    ids=["ring", "clusters"],
+)
+def test_forced_ancillas_get_a_partition_with_room_for_them(circuit, budget):
+    """A candidate without room is skipped, and the partitioner is asked for room.
+
+    The ring needs the first: its first candidates leave no room. The clusters need
+    the second: no candidate the whole budget is asked for leaves room.
+    """
+    options = CutOptions(finder_max_qubits=budget, ancilla_gate_cuts=True)
+    found = ck.find_cuts(circuit, options=options)
+    assert max(subcircuit.num_qubits for subcircuit in found.subcircuits) <= budget
+    assert _ancillas(found) == 2  # noqa: PLR2004
+
+
+def test_forced_ancillas_that_never_fit_say_so():
+    options = CutOptions(finder_max_qubits=3, ancilla_gate_cuts=True)
+    with pytest.raises(QCutError, match="ancillas included"):
+        ck.find_cuts(_rzz_ring(0.4), options=options)
+
+
 def test_no_budget_leaves_the_split_free_to_be_uneven():
     """Without a budget an unbalanced split is often much cheaper, so do not force one.
 
