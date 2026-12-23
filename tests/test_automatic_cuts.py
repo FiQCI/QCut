@@ -2,6 +2,7 @@
 
 import pytest
 from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
 from qiskit_aer import AerSimulator
 
 import QCut as ck
@@ -12,6 +13,7 @@ from QCut import CutOptions, find_cuts
 from QCut.errors.qcuterror import QCutError
 from QCut.execution.run import run_cut_circuit
 from QCut.QCutFind.combine_subcircuits import construct_final_subcircuits
+from QCut.utils.circuit import circuit_fingerprint
 
 #: Bound on each expectation value. The failure this guards against, a cut circuit that
 #: does not reconstruct its original, misses by order one, so a bound seven times
@@ -150,6 +152,13 @@ def test_construct_final_subcircuits():
     assert len(final_circs) == 1
 
 
+def test_a_piece_that_fits_no_budget_is_kept():
+    """Pieces of 5, 4 and 1 qubits cannot all go into two of 4, and none may be lost."""
+    pieces = [QuantumCircuit(width) for width in (1, 5, 4)]
+    final = construct_final_subcircuits(pieces, [4, 4])
+    assert sorted(piece.num_qubits for piece in final) == [1, 4, 5]
+
+
 @pytest.mark.parametrize("index", range(len(sq.test_circuits)))
 @pytest.mark.sim
 def test_expectation_values(index: int) -> None:
@@ -238,9 +247,43 @@ def test_a_single_candidate_still_works():
     assert _cost(CutOptions(finder_candidates=1)) > 0
 
 
-def test_finder_candidates_must_be_positive():
+@pytest.mark.parametrize("value", [0, True, 2.5, "many"])
+def test_finder_candidates_must_be_auto_or_positive(value):
     with pytest.raises(QCutError, match="finder_candidates"):
-        CutOptions(finder_candidates=0)
+        CutOptions(finder_candidates=value)
+
+
+def test_auto_candidates_never_cost_more_than_the_fewest_it_tries():
+    """``"auto"`` costs at least the first 20, so it is never worse than 20."""
+    assert _cost(CutOptions(seed=0)) <= _cost(CutOptions(seed=0, finder_candidates=20))
+
+
+def test_auto_candidates_stop_once_new_partitions_stop_paying(monkeypatch):
+    """After the fewest, ``"auto"`` stops at its patience of new partitions in a row
+    that are no cheaper. Repeats do not count, so it has to see new ones."""
+    import QCut.QCutFind.cut_finding as cut_finding
+    import QCut.qpd.qpd_operations as qpd_operations
+
+    monkeypatch.setattr(cut_finding, "MIN_AUTO_CANDIDATES", 2)
+    monkeypatch.setattr(cut_finding, "AUTO_CANDIDATE_PATIENCE", 3)
+    splits, first_costed = [], []
+    real = cut_finding.get_locations_and_subcircuits
+
+    def recorded(circuit, **kwargs):
+        splits.append(1)
+        return real(circuit, **kwargs)
+
+    def flat(*_args, **_kwargs):
+        first_costed.append(len(splits))
+        return 1.0  # nothing after the first plan is cheaper
+
+    monkeypatch.setattr(cut_finding, "get_locations_and_subcircuits", recorded)
+    monkeypatch.setattr(qpd_operations, "plan_cost", flat)
+    ck.find_cuts(
+        _clusters(6, 3, 8),  # many different partitions to try
+        options=CutOptions(finder_max_qubits=7, consolidate="never"),
+    )
+    assert len(splits) == first_costed[0] + 3
 
 
 def _widths(found):
@@ -288,6 +331,102 @@ def test_a_budget_too_small_for_the_circuit_raises(consolidate):
             _finder_circuit().copy(),
             options=CutOptions(finder_max_qubits=4, consolidate=consolidate),
         )
+
+
+def _rzz_ring(angle) -> QuantumCircuit:
+    circuit = QuantumCircuit(6)
+    circuit.h(range(6))
+    for first, second in [(0, 1), (1, 2), (3, 4), (4, 5), (2, 3), (1, 4)]:
+        circuit.rzz(angle, first, second)
+    return circuit
+
+
+@pytest.mark.parametrize("cut_mode", ["both", "wire"])
+@pytest.mark.parametrize("consolidate", ["auto", "never"])
+def test_an_unbound_two_qubit_gate_raises_a_clear_error(consolidate, cut_mode):
+    """Costing a cut needs the gate's matrix, which an unbound gate does not have."""
+    options = CutOptions(
+        finder_max_qubits=4, consolidate=consolidate, finder_cut_mode=cut_mode
+    )
+    with pytest.raises(QCutError, match="rzz gates have unbound parameters"):
+        ck.find_cuts(_rzz_ring(Parameter("t")), options=options)
+
+
+def test_unbound_single_qubit_gates_can_be_cut_around():
+    """Only multi-qubit gates need their parameters bound to be costed."""
+    circuit = _rzz_ring(0.4)
+    circuit.ry(Parameter("t"), range(6))
+    found = ck.find_cuts(circuit, options=CutOptions(finder_max_qubits=4))
+    assert found.cut_locations
+
+
+def test_candidates_with_the_same_cuts_are_split_once(monkeypatch):
+    """Seeds often settle on the same cuts, and splitting a repeat finds nothing new."""
+    import QCut.QCutFind.cut_finding as cut_finding
+
+    marked = []
+    real = cut_finding.get_locations_and_subcircuits
+
+    def recorded(circuit, **kwargs):
+        marked.append(circuit)
+        return real(circuit, **kwargs)
+
+    monkeypatch.setattr(cut_finding, "get_locations_and_subcircuits", recorded)
+    options = CutOptions(finder_max_qubits=6, consolidate="never", finder_candidates=20)
+    ck.find_cuts(_finder_circuit(), options=options)
+    assert 1 < len(marked) < options.finder_candidates
+    assert len({circuit_fingerprint(circuit) for circuit in marked}) == len(marked)
+
+
+def _clusters(size: int, bridges: int, seed: int) -> QuantumCircuit:
+    """Two chains of ``size`` qubits joined by a few CX gates at different times."""
+    import random
+
+    rng = random.Random(seed)
+    circuit = QuantumCircuit(2 * size)
+    circuit.h(range(2 * size))
+    for step in range(4):
+        for half in (0, size):
+            for qubit in range(size - 1):
+                circuit.cx(half + qubit, half + qubit + 1)
+            circuit.ry(0.3 + 0.1 * step, range(2 * size))
+        for _ in range(bridges):
+            circuit.cx(rng.randrange(size), size + rng.randrange(size))
+    return circuit
+
+
+def _ancillas(cut_circuit) -> int:
+    from QCut.pre_process.circuit_preparation import ANCILLA_REGISTER
+
+    return sum(
+        register.size
+        for subcircuit in cut_circuit.subcircuits
+        for register in subcircuit.qregs
+        if register.name.startswith(ANCILLA_REGISTER)
+    )
+
+
+@pytest.mark.parametrize(
+    ("circuit", "budget"),
+    [(_rzz_ring(0.4), 4), (_clusters(5, 2, seed=2), 6)],
+    ids=["ring", "clusters"],
+)
+def test_forced_ancillas_get_a_partition_with_room_for_them(circuit, budget):
+    """A candidate without room is skipped, and the partitioner is asked for room.
+
+    The ring needs the first: its first candidates leave no room. The clusters need
+    the second: no candidate the whole budget is asked for leaves room.
+    """
+    options = CutOptions(finder_max_qubits=budget, ancilla_gate_cuts=True)
+    found = ck.find_cuts(circuit, options=options)
+    assert max(subcircuit.num_qubits for subcircuit in found.subcircuits) <= budget
+    assert _ancillas(found) == 2  # noqa: PLR2004
+
+
+def test_forced_ancillas_that_never_fit_say_so():
+    options = CutOptions(finder_max_qubits=3, ancilla_gate_cuts=True)
+    with pytest.raises(QCutError, match="ancillas included"):
+        ck.find_cuts(_rzz_ring(0.4), options=options)
 
 
 def test_no_budget_leaves_the_split_free_to_be_uneven():

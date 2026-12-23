@@ -42,7 +42,8 @@ Decompositions
      - ``"auto"``, ``True``, ``False``
      - Cuts all gates between two subcircuits together, with one ancilla qubit on each
        side. ``"auto"`` does so only where it is cheaper and the ancillas fit the qubit
-       budget. See :doc:`theory/Hadamard_test_derivation`.
+       budget. With ``True``, the cut finder leaves room in the budget for the
+       ancillas. See :doc:`theory/Hadamard_test_derivation`.
    * - ``wire_cut_communication``
      - ``"auto"``
      - ``"auto"``, ``"always"``, ``"never"``, or ``True`` / ``False`` for always / never
@@ -113,6 +114,8 @@ These are read by ``find_cuts``. See :doc:`AutomaticCuts`.
      - ``"both"``, ``"wire"``, ``"gate"``
      - Which kinds of cut the finder may place.
    * - ``finder_candidates``
-     - ``5``
-     - an integer, at least 1
-     - How many candidate partitions to cost before keeping the cheapest.
+     - ``"auto"``
+     - ``"auto"``, or an integer, at least 1
+     - How many candidate partitions to cost before keeping the cheapest. More can find
+       a cheaper plan, at more finder time. ``"auto"`` costs at least 20 and goes on
+       while they keep finding cheaper plans, up to 60.

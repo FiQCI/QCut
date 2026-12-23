@@ -33,7 +33,12 @@ from qiskit.circuit import Gate, QuantumCircuit
 from qiskit.synthesis import TwoQubitWeylDecomposition
 
 from QCut.errors.qcuterror import QCutError
-from QCut.qpd.qpd_generate import DEFAULT_TOL, _local_gate, merge_locals
+from QCut.qpd.qpd_generate import (
+    DEFAULT_TOL,
+    _local_gate,
+    _share_equal_ops,
+    merge_locals,
+)
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -301,7 +306,7 @@ def joint_rotation_qpd_from_gates(
     # Gate s owns qubit s of each side. Its locals do not commute with the joint
     # operation, so merge_locals keeps them around it: pre-locals, joint, post-locals.
     terms = joint_rotation_qpd(thetas, tol)
-    return [
+    qpd = [
         {
             "op_0": merge_locals(term["op_0"], per_side[0]),
             "op_1": merge_locals(term["op_1"], per_side[1]),
@@ -309,3 +314,5 @@ def joint_rotation_qpd_from_gates(
         }
         for term in terms
     ]
+    _share_equal_ops(qpd)
+    return qpd

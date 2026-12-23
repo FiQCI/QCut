@@ -72,9 +72,20 @@ own measure, discarding the rest.
 
 So the finder asks for one partitioning per seed, builds each one out in full, and costs
 the finished plans with :func:`~QCut.qpd_operations.plan_cost`, which does see the
-bundles. The cheapest wins. ``CutOptions.finder_candidates`` (default 5) sets how many to try, and
+bundles. The cheapest wins. ``CutOptions.finder_candidates`` sets how many to try, and
 because the seeds are consecutive a larger set contains the smaller one, so raising it
-cannot give a worse answer.
+cannot give a worse answer. It often gives a better one: on circuits with several
+plausible splits, such as clusters joined by a few gates, more candidates can find plans
+cheaper by orders of magnitude. The finder's time grows linearly with the number of
+candidates, so on a large circuit where the plan matters it is worth raising further.
+
+The default, ``"auto"``, tries at least 20 and goes on while they keep finding cheaper
+plans. It stops after 20 new partitions in a row that are no cheaper, or at 60.
+Candidates that repeat an earlier partition are not split or costed again, and they do
+not count towards the 20, so on a circuit where every seed settles on the same cuts it
+takes about as long as 20 candidates. A better plan often turns up only after a long run
+of candidates that were no cheaper, so ``"auto"`` waits long enough to catch it rather
+than stopping at the first sign of saturation.
 
 Meeting a qubit budget
 -----------------------

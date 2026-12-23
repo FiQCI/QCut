@@ -9,14 +9,16 @@ from QCut.utils.circuit import NonCommutingGate
 
 
 def group_circuits(subcircuits, max_qubits):
-    subcircuits.sort(key=lambda x: x.num_qubits, reverse=True)
-    max_qubits.sort(reverse=True)
+    """Pack subcircuits into one group per budget, largest first.
 
-    op_subs = subcircuits.copy()
+    A subcircuit that fits no budget gets a group of its own rather than being lost,
+    so the caller sees it is over budget. Empty groups are left out.
+    """
+    op_subs = sorted(subcircuits, key=lambda x: x.num_qubits, reverse=True)
 
     groups = []
 
-    for mq in max_qubits:
+    for mq in sorted(max_qubits, reverse=True):
         current_group = []
         tot = 0
 
@@ -33,8 +35,10 @@ def group_circuits(subcircuits, max_qubits):
             else:
                 i += 1  # Only increment if we didn't remove an element
 
-        groups.append(current_group)
+        if current_group:
+            groups.append(current_group)
 
+    groups.extend([sub] for sub in op_subs)
     return groups
 
 

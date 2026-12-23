@@ -268,6 +268,20 @@ def _run_gate(run: list[Gate]) -> Gate | None:
     return _merged_gate(matrix)
 
 
+def _share_equal_ops(qpd: list[dict]) -> None:
+    """Make terms with the same operation on a side hold the same object, in place.
+
+    Each term is built separately, so two terms can get equal operations as different
+    objects. Experiment building reuses what it built only for the same objects.
+    """
+    from QCut.utils.circuit import circuit_fingerprint
+
+    for side in ("op_0", "op_1"):
+        seen: dict[tuple, QuantumCircuit] = {}
+        for term in qpd:
+            term[side] = seen.setdefault(circuit_fingerprint(term[side]), term[side])
+
+
 def merge_locals(
     op: QuantumCircuit, locals_: list[tuple[Gate | None, Gate | None]]
 ) -> QuantumCircuit:
@@ -379,6 +393,7 @@ def qpd_from_gate(gate: Gate, tol: float = DEFAULT_TOL) -> list[dict]:
             term["op_0"] = merge_locals(term["op_0"], [(pre_0, post_0)])
             term["op_1"] = merge_locals(term["op_1"], [(pre_1, post_1)])
 
+    _share_equal_ops(qpd)
     logger.debug(
         "generated %d-term QPD for '%s', gamma=%.6f (optimal %.6f, gap %.2e)",
         len(qpd),

@@ -233,6 +233,16 @@ def test_a_block_uses_far_fewer_circuits():
     assert counts["always"] * 4 < counts["never"]
 
 
+def test_a_block_builds_each_circuit_once():
+    """Labels preparing the same state share it, so nothing built is a duplicate."""
+    from QCut.execution.submit import _deduplicate, _runnable
+
+    cut_circuit = ck.get_locations_and_subcircuits(_blocks(3))
+    runnable, _ = _runnable(ck.get_experiment_circuits(cut_circuit, _zs(6)))
+    built = {(slot[2], id(circuit)) for slot, circuit in runnable}
+    assert len(built) == len(_deduplicate(runnable, enabled=True))
+
+
 def _bundles(circuit, options=None):
     cut_circuit = ck.get_locations_and_subcircuits(
         circuit, options=options or CutOptions()

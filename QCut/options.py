@@ -47,8 +47,25 @@ MIN_COMMUNICATING_BLOCK: int = 2
 #: When to cut gates with an ancilla on each side. ``True`` cuts every pair of
 #: subcircuits joined by gate cuts that way, ``False`` never does, and ``"auto"`` only
 #: where it costs strictly less than the cuts would without ancillas and the ancillas
-#: fit the qubit budget.
+#: fit the qubit budget. Under ``True`` the cut finder leaves room in the budget for
+#: the ancillas.
 AncillaStrategy = Literal["auto"] | bool
+
+#: How many candidate partitions the cut finder costs. A number costs that many.
+#: ``"auto"`` costs at least :data:`MIN_AUTO_CANDIDATES` and goes on while it keeps
+#: finding cheaper plans: it stops after :data:`AUTO_CANDIDATE_PATIENCE` new partitions
+#: in a row that are no cheaper, or at :data:`MAX_AUTO_CANDIDATES`.
+FinderCandidates = Literal["auto"] | int
+
+#: Fewest candidates ``"auto"`` costs.
+MIN_AUTO_CANDIDATES: int = 20
+
+#: New partitions in a row with no cheaper plan after which ``"auto"`` stops.
+#: Candidates that repeat an earlier partition do not count.
+AUTO_CANDIDATE_PATIENCE: int = 20
+
+#: Most candidates ``"auto"`` costs.
+MAX_AUTO_CANDIDATES: int = 60
 
 # What types of cuts the cut finder will consider. ``"both"`` considers wire and gate
 # cuts, ``"wire"`` considers only wire cuts, and ``"gate"`` considers only gate cuts.
@@ -100,7 +117,10 @@ class CutOptions:
     once cuts share a decomposition, so several are generated and compared on what they
     actually cost. Under a qubit budget they vary by how much imbalance METIS is allowed
     before they vary by seed, since that changes the partition more. Both are fixed,
-    which makes the finder reproducible; ``seed`` shifts the seeds as a set.
+    which makes the finder reproducible; ``seed`` shifts the seeds as a set. More
+    candidates can find a cheaper plan, and the finder's time grows linearly with their
+    number. The default ``"auto"`` costs at least 20 and goes on while they keep finding
+    cheaper plans, up to 60.
 
     ``finder_cut_mode`` limits the finder to wire cuts, to gate cuts, or lets it use
     both. ``finder_num_partitions`` asks for a number of pieces and
@@ -117,7 +137,7 @@ class CutOptions:
     num_samples: int | None = None
     seed: int | None = None
     deduplicate: bool = True
-    finder_candidates: int = 5
+    finder_candidates: FinderCandidates = "auto"
     finder_cut_mode: FinderCutMode = "both"
     finder_max_qubits: int | list[int] | None = None
     finder_num_partitions: int | None = None
@@ -158,8 +178,15 @@ class CutOptions:
             raise QCutError("max_exact_groups must be at least 1")
         if self.num_samples is not None and self.num_samples < 1:
             raise QCutError("num_samples must be at least 1")
-        if self.finder_candidates < 1:
-            raise QCutError("finder_candidates must be at least 1")
+        if self.finder_candidates != "auto" and (
+            isinstance(self.finder_candidates, bool)
+            or not isinstance(self.finder_candidates, int)
+            or self.finder_candidates < 1
+        ):
+            raise QCutError(
+                f'finder_candidates must be "auto" or an integer of at least 1, got '
+                f"{self.finder_candidates!r}"
+            )
         if self.finder_num_partitions is not None and self.finder_num_partitions < 1:
             raise QCutError("finder_num_partitions must be at least 1")
 

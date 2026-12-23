@@ -2,6 +2,45 @@
 Changelog
 =========
 
+**Version 2.7.0**
+=================
+
+Cut finding
+-----------
+
+- :code:`CutOptions.finder_candidates` defaults to :code:`"auto"` instead of 5. It
+  costs at least 20 candidate partitions and goes on while they keep finding cheaper
+  plans, up to 60. More candidates often find cheaper plans, sometimes by orders of
+  magnitude.
+- A candidate whose cuts repeat an earlier candidate's is not split or costed again.
+- With :code:`ancilla_gate_cuts=True` and a qubit budget, :code:`find_cuts()` leaves
+  room for the ancillas. It partitions as if each piece had fewer qubits, then splits
+  with the whole budget, so the ancillas fit.
+
+Faster experiment generation
+----------------------------
+
+- A block of communicating wire cuts builds each experiment circuit once. Before,
+  circuits preparing the same state were built again for every measured outcome and
+  only merged at submission.
+- Observable settings that measure a subcircuit the same way, as well as equal terms
+  of a generated or joint decomposition, share its experiment circuits. Fewer
+  circuits are built and fingerprinted, which makes generation and deduplication faster.
+- The joint decomposition of parallel rotation cuts is built once per experiment
+  instead of twice, and reused by later experiments with the same gates.
+
+Fixes
+-----
+
+- :code:`find_cuts()` raises a clear :code:`QCutError` for a circuit with unbound
+  parameters on multi-qubit gates, instead of an unrelated :code:`TypeError` or error
+  message. Parameters on single-qubit gates may still stay unbound.
+- Splitting a circuit under a qubit budget no longer drops a piece that fits no
+  budget and the partition is rejected properly.
+- With :code:`ancilla_gate_cuts=True`, :code:`find_cuts()` no longer gives up at the
+  first candidate partition whose ancillas do not fit the qubit budget, but tries the
+  rest.
+
 **Version 2.6.1**
 =================
 

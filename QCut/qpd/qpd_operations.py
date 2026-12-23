@@ -118,20 +118,36 @@ def qpd_for_bundle(bundle: Bundle, cut_locations: list) -> list[dict]:
         return qpd_for_location(cut_locations[bundle.anchor])
 
     gates = [joint_gate(cut_locations[cut]) for cut in bundle.cuts]
-    qpd = joint_rotation_qpd_from_gates(gates, bundle.flipped)
-    if qpd is None:  # pragma: no cover - plan_bundles checks this first
-        raise QCutError(
-            f"bundle {bundle.cuts} has no joint decomposition, which means one of its "
-            "gates is not equivalent to a single-axis rotation"
-        )
-    return qpd
+    key = (
+        tuple(bundle.flipped),
+        tuple(gate.to_matrix().round(12).tobytes() for gate in gates),
+    )
+    if key not in _JOINT_CACHE:
+        qpd = joint_rotation_qpd_from_gates(gates, bundle.flipped)
+        if qpd is None:  # pragma: no cover - plan_bundles checks this first
+            raise QCutError(
+                f"bundle {bundle.cuts} has no joint decomposition, which means one of "
+                "its gates is not equivalent to a single-axis rotation"
+            )
+        if len(_JOINT_CACHE) >= _CACHE_SIZE:
+            _JOINT_CACHE.clear()
+        _JOINT_CACHE[key] = qpd
+    return _JOINT_CACHE[key]
+
+
+#: Built joint rotation decompositions, keyed by orientation and gate matrices. One
+#: holds a term per combination of its gates' terms, and it is asked for several times
+#: per experiment.
+_JOINT_CACHE: dict[tuple, list[dict]] = {}
 
 
 #: Built ancilla decompositions, keyed by layout and gate matrices. Building one costs
 #: a Weyl decomposition per gate and a block per term, and it is asked for several
 #: times per experiment.
 _HADAMARD_CACHE: dict[tuple, list[dict]] = {}
-_HADAMARD_CACHE_SIZE: int = 64
+
+#: Entries either cache holds before it is cleared.
+_CACHE_SIZE: int = 64
 
 
 def _hadamard_parts(bundle: Bundle, cut_locations: list) -> tuple[list, tuple, tuple]:
@@ -150,7 +166,7 @@ def _hadamard_qpd_for(bundle: Bundle, cut_locations: list) -> list[dict]:
     """Return the decomposition of a group of cuts sharing an ancilla pair."""
     per_cut, sides, key = _hadamard_parts(bundle, cut_locations)
     if key not in _HADAMARD_CACHE:
-        if len(_HADAMARD_CACHE) >= _HADAMARD_CACHE_SIZE:
+        if len(_HADAMARD_CACHE) >= _CACHE_SIZE:
             _HADAMARD_CACHE.clear()
         _HADAMARD_CACHE[key] = hadamard_qpd(per_cut, sides)
     return _HADAMARD_CACHE[key]

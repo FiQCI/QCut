@@ -392,6 +392,26 @@ def _bundles(circuit, options=None):
     )
 
 
+def test_an_experiment_builds_the_joint_decomposition_once(monkeypatch):
+    """Counting the terms and listing them both ask for it, and it is slow to build."""
+    from QCut.qpd import qpd_operations
+
+    built = []
+    real = qpd_operations.joint_rotation_qpd_from_gates
+
+    def counted(*args, **kwargs):
+        built.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(qpd_operations, "_JOINT_CACHE", {})
+    monkeypatch.setattr(qpd_operations, "joint_rotation_qpd_from_gates", counted)
+    cut_circuit = ck.get_locations_and_subcircuits(
+        _two_partition_circuit((0.9, 1.3)), options=CutOptions(expansion="exact")
+    )
+    ck.get_experiment_circuits(cut_circuit, OBSERVABLES)
+    assert len(built) == 1
+
+
 def test_cuts_joining_different_subcircuit_pairs_do_not_bundle():
     """A bundle side has to sit in one subcircuit, or its operation cannot be placed."""
     circuit = QuantumCircuit(4)
