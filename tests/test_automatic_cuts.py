@@ -1,7 +1,5 @@
 """Tests for CircuitKnitting package."""  # noqa: N999
 
-import itertools
-
 import pytest
 from qiskit import QuantumCircuit
 from qiskit.circuit import Parameter
@@ -15,6 +13,7 @@ from QCut import CutOptions, find_cuts
 from QCut.errors.qcuterror import QCutError
 from QCut.execution.run import run_cut_circuit
 from QCut.QCutFind.combine_subcircuits import construct_final_subcircuits
+from QCut.utils.circuit import circuit_fingerprint
 
 #: Bound on each expectation value. The failure this guards against, a cut circuit that
 #: does not reconstruct its original, misses by order one, so a bound seven times
@@ -376,7 +375,7 @@ def test_candidates_with_the_same_cuts_are_split_once(monkeypatch):
     options = CutOptions(finder_max_qubits=6, consolidate="never", finder_candidates=20)
     ck.find_cuts(_finder_circuit(), options=options)
     assert 1 < len(marked) < options.finder_candidates
-    assert all(a != b for a, b in itertools.combinations(marked, 2))
+    assert len({circuit_fingerprint(circuit) for circuit in marked}) == len(marked)
 
 
 def _clusters(size: int, bridges: int, seed: int) -> QuantumCircuit:
