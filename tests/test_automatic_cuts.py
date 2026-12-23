@@ -1,5 +1,7 @@
 """Tests for CircuitKnitting package."""  # noqa: N999
 
+import itertools
+
 import pytest
 from qiskit import QuantumCircuit
 from qiskit.circuit import Parameter
@@ -323,6 +325,24 @@ def test_unbound_single_qubit_gates_can_be_cut_around():
     circuit.ry(Parameter("t"), range(6))
     found = ck.find_cuts(circuit, options=CutOptions(finder_max_qubits=4))
     assert found.cut_locations
+
+
+def test_candidates_with_the_same_cuts_are_split_once(monkeypatch):
+    """Seeds often settle on the same cuts, and splitting a repeat finds nothing new."""
+    import QCut.QCutFind.cut_finding as cut_finding
+
+    marked = []
+    real = cut_finding.get_locations_and_subcircuits
+
+    def recorded(circuit, **kwargs):
+        marked.append(circuit)
+        return real(circuit, **kwargs)
+
+    monkeypatch.setattr(cut_finding, "get_locations_and_subcircuits", recorded)
+    options = CutOptions(finder_max_qubits=6, consolidate="never")
+    ck.find_cuts(_finder_circuit(), options=options)
+    assert 1 < len(marked) < options.finder_candidates
+    assert all(a != b for a, b in itertools.combinations(marked, 2))
 
 
 def _clusters(size: int, bridges: int, seed: int) -> QuantumCircuit:
