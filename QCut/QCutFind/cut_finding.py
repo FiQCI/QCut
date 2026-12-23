@@ -9,7 +9,13 @@ from qiskit import transpile
 from qiskit.circuit import CircuitInstruction
 
 from QCut.errors.qcuterror import QCutError
-from QCut.options import CutOptions, resolve
+from QCut.options import (
+    AUTO_CANDIDATE_PATIENCE,
+    MAX_AUTO_CANDIDATES,
+    MIN_AUTO_CANDIDATES,
+    CutOptions,
+    resolve,
+)
 from QCut.pre_process.circuit_preparation import (
     _AncillaBudgetError,
     _fits,
@@ -293,11 +299,14 @@ def find_cuts(  # noqa: C901
 
     components = rx.connected_components(graph)
     if len(components) == num_partitions:
-        labels = {}
+        by_component = {}
         for comp_ind, comp in enumerate(components):
             for node in comp:
-                labels[node] = comp_ind
-        candidates = [(labels, [], [], max_qubits)]
+                by_component[node] = comp_ind
+        limit = 1
+
+        def candidate(_offset):
+            return by_component, [], [], max_qubits
     else:
         # METIS minimises the weighted edge cut, which is the true cost only while no
         # cuts share a decomposition, and it returns just the best partitioning it saw
@@ -318,8 +327,13 @@ def find_cuts(  # noqa: C901
         else:
             weights = qubit_node_weights(graph, nodes_on_qubit)
             ufactors = BUDGET_UFACTORS
-        candidates = []
-        for offset in range(max(1, options.finder_candidates)):
+        limit = (
+            MAX_AUTO_CANDIDATES
+            if options.finder_candidates == "auto"
+            else options.finder_candidates
+        )
+
+        def candidate(offset):
             step = offset // len(ufactors)
             budget, targets = max_qubits, None
             if max_qubits is not None:
@@ -335,7 +349,7 @@ def find_cuts(  # noqa: C901
                 targets=targets,
                 ufactor=ufactors[offset % len(ufactors)],
             )
-            candidates.append((labels, *extract_cuts(graph, labels), budget))
+            return labels, *extract_cuts(graph, labels), budget
 
     from QCut.qpd.qpd_operations import plan_cost  # local: avoids an import cycle
 
@@ -343,7 +357,16 @@ def find_cuts(  # noqa: C901
     over_budget: list[list[int]] = []
     # Seeds often settle on the same cuts, and splitting is most of the finder's time.
     tried: set[tuple[str, ...]] = set()
-    for labels, cut_data, cut_data_test, budget in candidates:
+    # New partitions in a row that were no cheaper, which is when "auto" stops.
+    idle = 0
+    offset = 0
+    while offset < limit and not (
+        options.finder_candidates == "auto"
+        and offset >= MIN_AUTO_CANDIDATES
+        and idle >= AUTO_CANDIDATE_PATIENCE
+    ):
+        labels, cut_data, cut_data_test, budget = candidate(offset)
+        offset += 1
         if max_qubits is not None:
             cut_data, cut_data_test, labels = refine_cuts(
                 cut_data,
@@ -359,6 +382,7 @@ def find_cuts(  # noqa: C901
         if cut_set in tried:
             continue
         tried.add(cut_set)
+        idle += 1
 
         # The whole budget, so the qubits held back are there for the ancillas.
         try:
@@ -379,6 +403,7 @@ def find_cuts(  # noqa: C901
         cost = plan_cost(split, options)
         if best is None or cost < best[0]:
             best = (cost, split)
+            idle = 0
 
     if best is None:
         closest = min(over_budget, key=max)
@@ -391,9 +416,9 @@ def find_cuts(  # noqa: C901
             f"finder_max_qubits or finder_num_partitions{remedy}."
         )
 
-    if len(candidates) > 1:
+    if offset > 1:
         logger.info(
-            f"Costed {len(tried)} distinct of {len(candidates)} candidate "
+            f"Costed {len(tried)} distinct of {offset} candidate "
             f"partition(s), keeping one at gamma={best[0]:.6g}."
         )
     return _remember_final_measurements(best[1], measured)
