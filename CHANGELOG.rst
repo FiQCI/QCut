@@ -14,6 +14,13 @@ Cut finding
   room for the ancillas. It partitions as if each piece had fewer qubits, then splits
   with the whole budget, so the ancillas fit.
 
+Faster experiment generation
+----------------------------
+
+- A block of communicating wire cuts builds each experiment circuit once. Before,
+  circuits preparing the same state were built again for every measured outcome and
+  only merged at submission.
+
 Fixes
 -----
 
