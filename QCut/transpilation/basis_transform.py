@@ -99,19 +99,31 @@ def _get_obs_subcircuits(
     measurement_settings: list[dict[int, str]],
     ops: dict[str, QuantumCircuit] | None = None,
 ) -> list[dict[int, QuantumCircuit]]:
-    pms = [
-        PassManager([_ModifyMeasurementBasis([setting], ops)])
-        for setting in measurement_settings
+    # The pass reads nothing but the setting's value at each observable marker, so
+    # settings that agree on a subcircuit's markers give it the same circuit. They get
+    # the same object, which lets experiment building reuse what it built for one
+    # setting in the other. A change to what the pass reads has to change this key.
+    markers = [
+        tuple(
+            int(instruction.operation.name.split("_")[-1])
+            for instruction in subcircuit.data
+            if "obs" in instruction.operation.name
+        )
+        for subcircuit in subcircuits
     ]
+    made: dict[tuple, QuantumCircuit] = {}
     obs_subcircuits = []
-    for pm in pms:
+    for setting in measurement_settings:
+        pm = PassManager([_ModifyMeasurementBasis([setting], ops)])
         pm_circs = {}
         for ind, subcircuit in enumerate(subcircuits):
-            modified_circuit = pm.run(subcircuit)
-            if modified_circuit.num_qubits == 0:
+            key = (ind, tuple(setting.get(marker) for marker in markers[ind]))
+            if key not in made:
+                modified_circuit = pm.run(subcircuit)
+                modified_circuit._layout = subcircuit.layout
+                made[key] = modified_circuit
+            if made[key].num_qubits == 0:
                 continue
-
-            modified_circuit._layout = subcircuit.layout
-            pm_circs[ind] = modified_circuit
+            pm_circs[ind] = made[key]
         obs_subcircuits.append(pm_circs)
     return obs_subcircuits
