@@ -33,6 +33,7 @@ from QCut.QCutFind.metis import (
 from QCut.QCutFind.refine import refine_cuts
 from QCut.qpd.qpd_gates import QPD_GATE_REGISTRY, CutTwoQubitGate
 from QCut.qpd.qpd_gates import cut_op as cut
+from QCut.utils.circuit import circuit_fingerprint
 
 #: Basis the circuit is transpiled into before the interaction graph is built. The
 #: two-qubit entries stop transpilation from breaking apart gates that could be cut
@@ -356,7 +357,7 @@ def find_cuts(  # noqa: C901
     best = None
     over_budget: list[list[int]] = []
     # Seeds often settle on the same cuts, and splitting is most of the finder's time.
-    tried: set[tuple[str, ...]] = set()
+    tried: set[tuple] = set()
     # New partitions in a row that were no cheaper, which is when "auto" stops.
     idle = 0
     offset = 0
@@ -378,18 +379,19 @@ def find_cuts(  # noqa: C901
                 circuit,
                 cuts,
             )
-        cut_set = tuple(sorted(repr(pair) for pair in zip(cut_data, cut_data_test)))
-        if cut_set in tried:
+        # Keyed on the marked circuit, since the same cuts can come with different
+        # graph nodes and the split depends only on the circuit.
+        marked = add_cuts_to_circuit(circuit, cut_data, cut_data_test)
+        fingerprint = circuit_fingerprint(marked)
+        if fingerprint in tried:
             continue
-        tried.add(cut_set)
+        tried.add(fingerprint)
         idle += 1
 
         # The whole budget, so the qubits held back are there for the ancillas.
         try:
             split = get_locations_and_subcircuits(
-                add_cuts_to_circuit(circuit, cut_data, cut_data_test),
-                max_qubits=max_qubits,
-                options=options,
+                marked, max_qubits=max_qubits, options=options
             )
         except _AncillaBudgetError as error:
             over_budget.append(error.widths)
