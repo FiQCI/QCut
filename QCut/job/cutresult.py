@@ -44,23 +44,38 @@ class CircuitResult:
     recomputed from the same results.
 
     ``scale`` brings the circuit back to the nominal shot count, since a batch runs at
-    whatever its own circuits asked for. ``label_filter`` is the communicating wire
-    cuts' selection: several groups share one measuring circuit and each keeps only the
-    shots carrying the label it answers, so the selection belongs to the group's own
-    result rather than to the circuit they all read.
+    whatever its own circuits asked for. ``shots`` is what the circuit was submitted
+    at: a backend that returns fewer, such as one discarding heralded shots, has its
+    counts scaled up to it. ``label_filter`` is the communicating wire cuts' selection:
+    several groups share one measuring circuit and each keeps only the shots carrying
+    the label it answers, so the selection belongs to the group's own result rather
+    than to the circuit they all read.
     """
 
     result: object
     index: int = 0
     scale: float = 1.0
     label_filter: tuple[tuple, ...] = field(default_factory=tuple)
+    shots: int | None = None
 
     def raw_counts(self) -> dict[str, float]:
         """Counts as measured, brought to the nominal shot count."""
         counts = _counts_from(self.result, self.index)
-        if self.scale == 1.0:
+        scale = self.scale
+        if self.shots is not None:
+            returned = sum(counts.values())
+            if returned and returned != self.shots:
+                scale *= self.shots / returned
+        if scale == 1.0:
             return counts
-        return {key: value * self.scale for key, value in counts.items()}
+        return {key: value * scale for key, value in counts.items()}
+
+    def _returned_fraction(self) -> float:
+        """The share of the submitted shots that came back, 1.0 if not known."""
+        if not self.shots:
+            return 1.0
+        returned = sum(_counts_from(self.result, self.index).values())
+        return min(1.0, returned / self.shots)
 
     def counts(self) -> dict[str, float]:
         """What this group takes from the circuit: rescaled, then label-selected."""
@@ -135,6 +150,18 @@ class RawResult:
     def shots(self) -> int:
         """The shot count the experiment was run at."""
         return self._shots
+
+    def _returned_fraction(self) -> float:
+        """The smallest share of its submitted shots any circuit got back."""
+        distinct = {
+            id(circuit_result): circuit_result
+            for group in self.results
+            for subcircuits in group
+            for circuit_result in subcircuits.values()
+        }
+        return min(
+            (result._returned_fraction() for result in distinct.values()), default=1.0
+        )
 
     def result(self) -> list[list[dict[int, CircuitResult]]]:
         """

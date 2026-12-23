@@ -35,12 +35,12 @@ def _reference(gate) -> list[float]:
     return [float(np.real(state.expectation_value(Pauli(p)))) for p in OBSERVABLES]
 
 
-def _cut_and_run(gate):
+def _cut_and_run(gate, options=None):
     circuit = QuantumCircuit(2)
     circuit.h(0)
     circuit.ry(0.7, 1)
     circuit.append(**cutGate(gate, 0, 1))
-    cut_circuit = ck.get_locations_and_subcircuits(circuit)
+    cut_circuit = ck.get_locations_and_subcircuits(circuit, options=options)
     experiment = ck.get_experiment_circuits(cut_circuit, OBSERVABLES)
     results = ck.run_experiments(experiment, backend=AerSimulator())
     values = ck.estimate_expectation_values(results)
@@ -71,9 +71,9 @@ def test_generated_cut_reproduces_the_uncut_circuit(name, gate, expected_groups)
 
 @pytest.mark.sim
 def test_generic_unitary_can_be_cut():
-    """An arbitrary SU(4) needs the full 58-row table."""
+    """Without ancillas an arbitrary SU(4) needs the full 58-row table."""
     gate = UnitaryGate(random_unitary(4, seed=7).data)
-    values, num_groups = _cut_and_run(gate)
+    values, num_groups = _cut_and_run(gate, CutOptions(ancilla_gate_cuts=False))
     assert num_groups == 58
     for expected, actual in zip(_reference(gate), values):
         assert abs(expected - actual) < TOLERANCE

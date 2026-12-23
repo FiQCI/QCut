@@ -98,7 +98,7 @@ The gates must be **parallel**, meaning schedulable in one time slice. QCut chec
 
 ## Relation to consolidation
 
-[Merging gates on the same qubit pair](../Options.rst) and joint cutting are different optimisations that mostly compose. Consolidation merges gates that act on the **same** pair one after another, turning several cuts into one. Joint cutting groups gates on **disjoint** pairs that act at the same time, turning several cuts into one decomposition.
+[Consolidation](../Options.rst) and joint cutting are different optimisations that mostly compose. Consolidation merges gates that act on the **same** pair one after another, turning several cuts into one. Joint cutting groups gates on **disjoint** pairs that act at the same time, turning several cuts into one decomposition.
 
 They do conflict in one case. Merging a run of gates about *different* axes composes them into a generic two-qubit unitary, which is no longer a single-axis rotation and so can no longer join a bundle. Cutting them separately and bundling each with its parallel partners can then be cheaper than merging. Two examples on four qubits, with pair $(0,2)$ carrying the run and pair $(1,3)$ a parallel partner:
 

@@ -2,6 +2,57 @@
 Changelog
 =========
 
+**Version 2.6.1**
+=================
+
+- :code:`find_cuts()` no longer returns subcircuits wider than :code:`finder_max_qubits`.
+  A candidate partition that does not fit is skipped, and if none fits it raises
+  :code:`QCutError` instead.
+
+**Version 2.6.0**
+=================
+
+Gate cutting with ancillas
+--------------------------
+
+- Gate cuts between two subcircuits can share an ancilla qubit on each side, after
+  A. W. Harrow and A. Lowe, PRX Quantum 6, 010316 (2025). Each two-qubit gate costs
+  its optimal :code:`gamma`, and the gates between a pair of subcircuits are cut
+  together. Two CZ gates with other gates between then cost
+  :code:`gamma` 7 over 16 subexperiments rather than 9 over 36, and a generic
+  two-qubit unitary costs its optimum over 16 rather than more over 58.
+- New option :code:`CutOptions.ancilla_gate_cuts`, default :code:`"auto"`: ancillas
+  are used only where they cost strictly less and fit :code:`max_qubits`, so circuits
+  whose cuts are already optimal are cut exactly as before. :code:`True` always uses
+  them, :code:`False` never does.
+- A group holds every gate cut between its two subcircuits. When it is sampled, its
+  terms are drawn one at a time rather than listed, so its size is not limited by
+  :code:`max_exact_groups`.
+- Circuit fingerprinting no longer redundantly synthesises unitary gates.
+- When transpiling for a backend, each cut's block is routed onto the ancilla and the
+  cut's qubit. Through IQM's transpiler a CZ stand-in does the routing, so this works
+  on resonator machines too. Where routing still leaves the two uncoupled, the group
+  falls back to the cuts without ancillas under :code:`"auto"`.
+- See `Gate cutting with ancillas
+  <https://fiqci.fi/QCut/theory/Hadamard_test_derivation.html>`__.
+
+Faster experiment generation
+----------------------------
+
+- An experiment circuit is built once for each combination of terms of the cuts
+  touching its subcircuit, rather than once per experiment group, and the groups
+  share the same circuit. This leads to fewer circuits built in total.
+
+Fixes
+-----
+
+- Counts are scaled to the shots each circuit was submitted at. A backend that returns
+  fewer shots than requested no longer pulls the estimate towards zero, and its
+  standard errors account for the shots it kept.
+- Assigning :code:`QCut.DEFAULT_OPTIONS` now correctly changes the defaults.
+- On qiskit 2.5, operations spanning several cuts are routed as one block again, instead
+  of falling back to separate cuts
+
 **Version 2.5.0**
 =================
 

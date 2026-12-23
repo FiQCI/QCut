@@ -11,6 +11,7 @@ from qiskit.circuit import CircuitInstruction
 from QCut.errors.qcuterror import QCutError
 from QCut.options import CutOptions, resolve
 from QCut.pre_process.circuit_preparation import (
+    _fits,
     _remember_final_measurements,
     get_locations_and_subcircuits,
 )
@@ -296,6 +297,7 @@ def find_cuts(  # noqa: C901
     from QCut.qpd.qpd_operations import plan_cost  # local: avoids an import cycle
 
     best = None
+    over_budget: list[list[int]] = []
     for labels, cut_data, cut_data_test in candidates:
         if max_qubits is not None:
             cut_data, cut_data_test, labels = refine_cuts(
@@ -314,13 +316,23 @@ def find_cuts(  # noqa: C901
             max_qubits=max_qubits,
             options=options,
         )
+        # Refinement can fail to fit the budget, and such a split must not be returned.
+        widths = [subcircuit.num_qubits for subcircuit in split.subcircuits]
+        if max_qubits is not None and not _fits(widths, max_qubits):
+            over_budget.append(widths)
+            continue
         # Costed after refinement, because refinement can add cuts of its own.
         cost = plan_cost(split, options)
         if best is None or cost < best[0]:
             best = (cost, split)
 
-    if best is None:  # pragma: no cover - there is always at least one candidate
-        raise QCutError("no candidate partition could be costed")
+    if best is None:
+        closest = min(over_budget, key=max)
+        raise QCutError(
+            f"no partition found fits the qubit budget {max_qubits}; the closest has "
+            f"pieces of {sorted(closest, reverse=True)} qubits. Raise "
+            "finder_max_qubits or finder_num_partitions."
+        )
 
     if len(candidates) > 1:
         logger.info(

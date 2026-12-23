@@ -280,7 +280,7 @@ def test_merging_lowers_the_cost_and_keeps_the_answer():
     exact = [float(np.real(state.expectation_value(Pauli(p)))) for p in observables]
 
     off, cuts_off, groups_off = _run(
-        build(), observables, CutOptions(consolidate=False)
+        build(), observables, CutOptions(consolidate=False, ancilla_gate_cuts=False)
     )
     on, cuts_on, groups_on = _run(build(), observables, CutOptions(consolidate=True))
 

@@ -56,7 +56,9 @@ def combine_subcircuits(subcircuits):
     qr = QuantumRegister(total_q, "q")
     qpd = ClassicalRegister(total_qpd, "qpd_meas")
     meas = ClassicalRegister(total_meas, "meas")
-    out = QuantumCircuit(qr, qpd, meas)
+    # A register of no bits still counts as a register, and IQM's backend refuses a job
+    # carrying one nothing writes to. Leaving it out moves no bit.
+    out = QuantumCircuit(qr, *(register for register in (qpd, meas) if register.size))
 
     qcur = 0
     qpd_cur = 0
