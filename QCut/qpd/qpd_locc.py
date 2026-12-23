@@ -251,6 +251,15 @@ def locc_wire_qpd(width: int) -> list[dict]:
     for channel, unitary in enumerate(unitaries):
         computational = channel == len(unitaries) - 1
         measure = _measure_op(width, unitary, f"locc-meas-{channel}")
+        # One object per prepared state. The computational channel prepares each state
+        # for every label but its own, and experiment building reuses what it has built
+        # only for the same objects.
+        prepares = {
+            index: _prepare_op(
+                width, unitary, index, f"locc-prep-{channel}-{''.join(map(str, index))}"
+            )
+            for index in labels
+        }
         for label in labels:
             # In the computational basis the prepared state is the uniform mixture
             # over every *other* basis state, with the sign flipped. Each of those is
@@ -265,12 +274,7 @@ def locc_wire_qpd(width: int) -> list[dict]:
                 terms.append(
                     {
                         "op_0": measure,
-                        "op_1": _prepare_op(
-                            width,
-                            unitary,
-                            index,
-                            f"locc-prep-{channel}-{''.join(map(str, index))}",
-                        ),
+                        "op_1": prepares[index],
                         "c": base * share * _sign(label),
                         "channel": channel,
                         "label": label,
