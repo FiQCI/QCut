@@ -10,6 +10,7 @@ Cut finding
 
 - :code:`CutOptions.finder_candidates` defaults to 20 instead of 5. More candidate
   partitions often find cheaper plans sometimes by orders of magnitude.
+- A candidate whose cuts repeat an earlier candidate's is not split or costed again.
 - With :code:`ancilla_gate_cuts=True` and a qubit budget, :code:`find_cuts()` leaves
   room for the ancillas. It partitions as if each piece had fewer qubits, then splits
   with the whole budget, so the ancillas fit.
@@ -23,6 +24,8 @@ Faster experiment generation
 - Observable settings that measure a subcircuit the same way, as well as equal terms
   of a generated or joint decomposition, share its experiment circuits. Fewer
   circuits are built and fingerprinted, which makes generation and deduplication faster.
+- The joint decomposition of parallel rotation cuts is built once per experiment
+  instead of twice, and reused by later experiments with the same gates.
 
 Fixes
 -----
