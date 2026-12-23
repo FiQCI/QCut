@@ -100,7 +100,9 @@ class CutOptions:
     once cuts share a decomposition, so several are generated and compared on what they
     actually cost. Under a qubit budget they vary by how much imbalance METIS is allowed
     before they vary by seed, since that changes the partition more. Both are fixed,
-    which makes the finder reproducible; ``seed`` shifts the seeds as a set.
+    which makes the finder reproducible; ``seed`` shifts the seeds as a set. More
+    candidates can find a cheaper plan, and the finder's time grows linearly with their
+    number.
 
     ``finder_cut_mode`` limits the finder to wire cuts, to gate cuts, or lets it use
     both. ``finder_num_partitions`` asks for a number of pieces and
@@ -117,7 +119,7 @@ class CutOptions:
     num_samples: int | None = None
     seed: int | None = None
     deduplicate: bool = True
-    finder_candidates: int = 5
+    finder_candidates: int = 20
     finder_cut_mode: FinderCutMode = "both"
     finder_max_qubits: int | list[int] | None = None
     finder_num_partitions: int | None = None
