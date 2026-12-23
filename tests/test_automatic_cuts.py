@@ -2,6 +2,7 @@
 
 import pytest
 from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
 from qiskit_aer import AerSimulator
 
 import QCut as ck
@@ -288,6 +289,33 @@ def test_a_budget_too_small_for_the_circuit_raises(consolidate):
             _finder_circuit().copy(),
             options=CutOptions(finder_max_qubits=4, consolidate=consolidate),
         )
+
+
+def _rzz_ring(angle) -> QuantumCircuit:
+    circuit = QuantumCircuit(6)
+    circuit.h(range(6))
+    for first, second in [(0, 1), (1, 2), (3, 4), (4, 5), (2, 3), (1, 4)]:
+        circuit.rzz(angle, first, second)
+    return circuit
+
+
+@pytest.mark.parametrize("cut_mode", ["both", "wire"])
+@pytest.mark.parametrize("consolidate", ["auto", "never"])
+def test_an_unbound_two_qubit_gate_raises_a_clear_error(consolidate, cut_mode):
+    """Costing a cut needs the gate's matrix, which an unbound gate does not have."""
+    options = CutOptions(
+        finder_max_qubits=4, consolidate=consolidate, finder_cut_mode=cut_mode
+    )
+    with pytest.raises(QCutError, match="rzz gates have unbound parameters"):
+        ck.find_cuts(_rzz_ring(Parameter("t")), options=options)
+
+
+def test_unbound_single_qubit_gates_can_be_cut_around():
+    """Only multi-qubit gates need their parameters bound to be costed."""
+    circuit = _rzz_ring(0.4)
+    circuit.ry(Parameter("t"), range(6))
+    found = ck.find_cuts(circuit, options=CutOptions(finder_max_qubits=4))
+    assert found.cut_locations
 
 
 def test_no_budget_leaves_the_split_free_to_be_uneven():
