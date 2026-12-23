@@ -10,6 +10,9 @@ Cut finding
 
 - :code:`CutOptions.finder_candidates` defaults to 20 instead of 5. More candidate
   partitions often find cheaper plans  sometimes by orders of magnitude.
+- With :code:`ancilla_gate_cuts=True` and a qubit budget, :code:`find_cuts()` leaves
+  room for the ancillas. It partitions as if each piece had fewer qubits, then splits
+  with the whole budget, so the ancillas fit.
 
 Fixes
 -----
@@ -19,6 +22,9 @@ Fixes
   message. Parameters on single-qubit gates may still stay unbound.
 - Splitting a circuit under a qubit budget no longer drops a piece that fits no
   budget and the partition is rejected properly.
+- With :code:`ancilla_gate_cuts=True`, :code:`find_cuts()` no longer gives up at the
+  first candidate partition whose ancillas do not fit the qubit budget, but tries the
+  rest.
 
 **Version 2.6.1**
 =================
