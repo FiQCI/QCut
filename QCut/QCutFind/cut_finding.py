@@ -341,6 +341,8 @@ def find_cuts(  # noqa: C901
 
     best = None
     over_budget: list[list[int]] = []
+    # Seeds often settle on the same cuts, and splitting is most of the finder's time.
+    tried: set[tuple[str, ...]] = set()
     for labels, cut_data, cut_data_test, budget in candidates:
         if max_qubits is not None:
             cut_data, cut_data_test, labels = refine_cuts(
@@ -353,6 +355,10 @@ def find_cuts(  # noqa: C901
                 circuit,
                 cuts,
             )
+        cut_set = tuple(sorted(repr(pair) for pair in zip(cut_data, cut_data_test)))
+        if cut_set in tried:
+            continue
+        tried.add(cut_set)
 
         # The whole budget, so the qubits held back are there for the ancillas.
         try:
@@ -387,7 +393,7 @@ def find_cuts(  # noqa: C901
 
     if len(candidates) > 1:
         logger.info(
-            f"Costed {len(candidates)} candidate partition(s), keeping one at "
-            f"gamma={best[0]:.6g}."
+            f"Costed {len(tried)} distinct of {len(candidates)} candidate "
+            f"partition(s), keeping one at gamma={best[0]:.6g}."
         )
     return _remember_final_measurements(best[1], measured)
