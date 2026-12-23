@@ -113,6 +113,7 @@ These are read by ``find_cuts``. See :doc:`AutomaticCuts`.
      - ``"both"``, ``"wire"``, ``"gate"``
      - Which kinds of cut the finder may place.
    * - ``finder_candidates``
-     - ``5``
+     - ``20``
      - an integer, at least 1
-     - How many candidate partitions to cost before keeping the cheapest.
+     - How many candidate partitions to cost before keeping the cheapest. More can find
+       a cheaper plan, at more finder time.
