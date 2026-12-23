@@ -151,6 +151,13 @@ def test_construct_final_subcircuits():
     assert len(final_circs) == 1
 
 
+def test_a_piece_that_fits_no_budget_is_kept():
+    """Pieces of 5, 4 and 1 qubits cannot all go into two of 4, and none may be lost."""
+    pieces = [QuantumCircuit(width) for width in (1, 5, 4)]
+    final = construct_final_subcircuits(pieces, [4, 4])
+    assert sorted(piece.num_qubits for piece in final) == [1, 4, 5]
+
+
 @pytest.mark.parametrize("index", range(len(sq.test_circuits)))
 @pytest.mark.sim
 def test_expectation_values(index: int) -> None:
