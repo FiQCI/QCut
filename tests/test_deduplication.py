@@ -558,6 +558,28 @@ def test_each_subcircuit_is_built_once_per_term_of_its_own_cuts():
     assert _objects(experiment) == len(distinct) == 116
 
 
+@pytest.mark.parametrize("case", sorted(BUILD_CASES))
+def test_building_leaves_nothing_for_the_fingerprints_to_merge(case):
+    """Equal operations of a decomposition, and settings that measure a subcircuit
+    the same way, are the same objects, so building never repeats a circuit."""
+    make, options = BUILD_CASES[case]
+    circuit = make()
+    width = circuit.num_qubits
+    observables = ["Z" * width, "X" * width, "X" + "Z" * (width - 1)]
+    experiment = ck.get_experiment_circuits(
+        ck.get_locations_and_subcircuits(circuit, options=options), observables
+    )
+    cache: dict = {}
+    built = {
+        (sub, id(c)): c
+        for group in experiment.experiments
+        for setting in group
+        for sub, c in setting.items()
+    }
+    distinct = {(sub, circuit_fingerprint(c, cache)) for (sub, _), c in built.items()}
+    assert len(built) == len(distinct)
+
+
 def test_transpiling_an_experiment_keeps_its_circuits_shared(monkeypatch):
     experiment = _experiment(_chain(), CHAIN_OBSERVABLES)
     seen = []
