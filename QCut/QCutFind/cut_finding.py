@@ -239,6 +239,23 @@ def find_cuts(  # noqa: C901
 
     circuit = transpile(circuit, optimization_level=0, basis_gates=BASIS_GATES)
 
+    # Costing a cut needs the gate's matrix, so unbound two-qubit gates cannot be cut.
+    unbound = sorted(
+        {
+            instruction.operation.name
+            for instruction in circuit.data
+            if instruction.operation.num_qubits >= 2  # noqa: PLR2004
+            and instruction.operation.is_parameterized()
+        }
+    )
+    if unbound:
+        raise QCutError(
+            f"find_cuts() needs the parameters of multi-qubit gates bound, but "
+            f"{', '.join(unbound)} gates have unbound parameters. Bind them with "
+            "assign_parameters() first. Parameters on single-qubit gates may stay "
+            "unbound."
+        )
+
     mode = options.consolidate_mode
     if mode == "auto" and consolidate_two_qubit_blocks(circuit) is circuit:
         mode = "never"  # nothing was worth merging, so there is nothing to compare
