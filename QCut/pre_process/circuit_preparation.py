@@ -200,7 +200,7 @@ ANCILLA_REGISTER: str = "qcut_ht"
 
 def _fits(widths: list[int], budget: list[int]) -> bool:
     """Whether subcircuits this wide can each get a budget of their own."""
-    return all(
+    return len(widths) <= len(budget) and all(
         width <= allowance
         for width, allowance in zip(
             sorted(widths, reverse=True), sorted(budget, reverse=True)
